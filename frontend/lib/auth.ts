@@ -12,6 +12,14 @@ export function remembered(): boolean {
   }
 }
 
+/**
+ * Why sign-in can't work in this build, or null. Without the Supabase URL baked in, creating
+ * the client would throw on every page; callers show this instead of calling supabase().
+ */
+export function signInSetupError(): string | null {
+  return process.env.NEXT_PUBLIC_SUPABASE_URL ? null : "Sign-in isn't set up: SUPABASE_URL is not set.";
+}
+
 let client: SupabaseClient | null = null;
 // The current access token, kept in memory so a closing page can read it without waiting.
 let token: string | null = null;
@@ -83,7 +91,11 @@ export async function signInWithGoogle(remember: boolean, next: string): Promise
   client = null;
   const { error } = await supabase().auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(safeNext(next))}` },
+    options: {
+      redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(safeNext(next))}`,
+      // Google asks which account each time, so after Sign out someone else can sign in.
+      queryParams: { prompt: "select_account" },
+    },
   });
   if (error) throw error;
 }

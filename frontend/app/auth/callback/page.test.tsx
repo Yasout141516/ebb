@@ -1,6 +1,6 @@
 import { render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { supabase } from "@/lib/auth";
+import { signInSetupError, supabase } from "@/lib/auth";
 import Callback from "./page";
 
 let query = "";
@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/auth", async () => ({
   ...(await vi.importActual<typeof import("@/lib/auth")>("@/lib/auth")),
+  signInSetupError: vi.fn(),
   supabase: vi.fn(),
 }));
 
@@ -24,6 +25,15 @@ describe("auth callback", () => {
   beforeEach(() => {
     query = "";
     vi.clearAllMocks();
+    vi.mocked(signInSetupError).mockReturnValue(null);
+  });
+
+  it("goes back to sign-in, without making a client, when sign-in isn't set up", async () => {
+    vi.mocked(signInSetupError).mockReturnValue("Sign-in isn't set up: SUPABASE_URL is not set.");
+    query = "next=%2Fstudy%2F1&code=abc";
+    render(<Callback />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/sign-in"));
+    expect(supabase).not.toHaveBeenCalled();
   });
 
   it("goes to next once there is a session", async () => {

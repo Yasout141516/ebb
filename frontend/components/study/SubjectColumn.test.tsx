@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getJson } from "@/lib/api";
+import { signOut } from "@/lib/auth";
 import type { ConceptState, Concepts, LessonPage, Source } from "@/lib/types";
 import SourceList from "./SourceList";
 import SubjectColumn from "./SubjectColumn";
@@ -9,6 +10,10 @@ import SubjectColumn from "./SubjectColumn";
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   getJson: vi.fn(),
+}));
+vi.mock("@/lib/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth")>()),
+  signOut: vi.fn(),
 }));
 
 const source = (n: number): Source => ({
@@ -153,6 +158,13 @@ describe("the 375 px drawer", () => {
     await userEvent.click(menu);
     return menu;
   }
+
+  it("has Sign out in the bar, since the header is hidden at 375 px", async () => {
+    render(<SubjectColumn subjectId="s1" updates={0} />);
+    await screen.findByText("Week_1.pdf");
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(signOut).toHaveBeenCalled();
+  });
 
   it("opens as a modal: focus moves in, Tab stays in, the rest is inert", async () => {
     const menu = await opened();

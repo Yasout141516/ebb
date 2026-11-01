@@ -151,3 +151,9 @@
   font: 500 14px var(--sans);
   cursor: pointer;
 }
+
+.signOutPlain {
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+}

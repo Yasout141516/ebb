@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { ThemeToggle } from "@/components/Header";
-import { safeNext, signInWithGoogle, supabase } from "@/lib/auth";
+import { safeNext, signInSetupError, signInWithGoogle, supabase } from "@/lib/auth";
 import styles from "./page.module.css";
 
 function SignIn() {
@@ -12,9 +12,11 @@ function SignIn() {
   const next = safeNext(params.get("next"));
   const [remember, setRemember] = useState(true);
   const [failed, setFailed] = useState(false);
+  const setupError = signInSetupError();
 
   // Already signed in (the stored session is read first): nothing to do here.
   useEffect(() => {
+    if (setupError) return;
     let alive = true;
     supabase()
       .auth.getSession()
@@ -25,7 +27,7 @@ function SignIn() {
     return () => {
       alive = false;
     };
-  }, [next, router]);
+  }, [setupError, next, router]);
 
   async function start() {
     setFailed(false);
@@ -36,11 +38,13 @@ function SignIn() {
     }
   }
 
-  const message = params.has("error") || failed
-    ? "Google sign-in didn't finish. Try again."
-    : params.get("ended") === "1"
-      ? "Your session ended. Sign in again."
-      : null;
+  const message = setupError
+    ? setupError
+    : params.has("error") || failed
+      ? "Google sign-in didn't finish. Try again."
+      : params.get("ended") === "1"
+        ? "Your session ended. Sign in again."
+        : null;
 
   return (
     <div className={styles.root}>
@@ -53,7 +57,8 @@ function SignIn() {
           <span className={styles.name}>Ebb</span>
         </div>
         <div className={styles.pitch}>
-          <h1 className={styles.headline}>Learn against the forgetting curve.</h1>
+          {/* Looks like a heading; the page's one h1 is the card's "Welcome back". */}
+          <p className={styles.headline}>Learn against the forgetting curve.</p>
           <p className={styles.pitchLine}>
             Ebb quizzes you, grades your answers against your own notes, and brings each idea back just before it
             slips away.
@@ -102,7 +107,7 @@ function SignIn() {
               {message}
             </p>
           )}
-          <button type="button" onClick={start} className={`${styles.google} hov`}>
+          <button type="button" onClick={start} disabled={setupError !== null} className={`${styles.google} hov`}>
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className={styles.icon}>
               <circle cx="12" cy="12" r="9" />
               <path d="M12 12h6M16.5 7.5A6 6 0 1 0 18 13" />

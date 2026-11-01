@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import ErrorCard from "@/components/ErrorCard";
-import Header, { ThemeToggle } from "@/components/Header";
+import Header, { SignOutButton, ThemeToggle } from "@/components/Header";
 import HealthGate from "@/components/HealthGate";
 import AverageTide from "@/components/progress/AverageTide";
 import DueToday from "@/components/progress/DueToday";
@@ -120,7 +120,7 @@ export default function ProgressSubject() {
   return (
     <div className={styles.page}>
       <Header />
-      {/* 375 px: tpl-DashboardMobile's bar, back to Study and the theme toggle. */}
+      {/* 375 px: tpl-DashboardMobile's bar, back to Study, the theme toggle and Sign out. */}
       <div className={styles.bar}>
         <Link href={`/study/${id}`} className={styles.back}>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className={styles.backIcon}>
@@ -128,7 +128,10 @@ export default function ProgressSubject() {
           </svg>
           Study
         </Link>
-        <ThemeToggle plain />
+        <div className={styles.barEnd}>
+          <ThemeToggle plain />
+          <SignOutButton plain />
+        </div>
       </div>
       <HealthGate>
         <Dashboard key={id} subjectId={id} />

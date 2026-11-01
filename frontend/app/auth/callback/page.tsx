@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
-import { safeNext, supabase } from "@/lib/auth";
+import { safeNext, signInSetupError, supabase } from "@/lib/auth";
 
 function Finish() {
   const router = useRouter();
@@ -13,6 +13,11 @@ function Finish() {
   useEffect(() => {
     if (failed) {
       router.replace("/sign-in?error=1");
+      return;
+    }
+    // No client can be made; the sign-in page says why.
+    if (signInSetupError()) {
+      router.replace("/sign-in");
       return;
     }
     let alive = true;

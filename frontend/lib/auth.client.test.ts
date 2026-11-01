@@ -28,13 +28,17 @@ afterEach(() => {
 });
 
 describe("signInWithGoogle", () => {
+  // select_account: after Sign out, the next sign-in may choose another Google account.
   it("stores the choice and asks Google to come back to the callback with a safe next", async () => {
     const { signInWithGoogle, REMEMBER_KEY } = await import("./auth");
     await signInWithGoogle(false, "/study/1?x=2");
     expect(localStorage.getItem(REMEMBER_KEY)).toBe("false");
     expect(auth.signInWithOAuth).toHaveBeenCalledWith({
       provider: "google",
-      options: { redirectTo: "http://localhost:3000/auth/callback?next=%2Fstudy%2F1%3Fx%3D2" },
+      options: {
+        redirectTo: "http://localhost:3000/auth/callback?next=%2Fstudy%2F1%3Fx%3D2",
+        queryParams: { prompt: "select_account" },
+      },
     });
   });
 

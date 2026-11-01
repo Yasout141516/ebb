@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { isLeaving, supabase } from "@/lib/auth";
+import { isLeaving, signInSetupError, supabase } from "@/lib/auth";
 import AuthGate from "./AuthGate";
 
 let path = "/study/1";
@@ -9,7 +9,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace }),
   usePathname: () => path,
 }));
-vi.mock("@/lib/auth", () => ({ supabase: vi.fn(), isLeaving: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ supabase: vi.fn(), isLeaving: vi.fn(), signInSetupError: vi.fn() }));
+
+const NOT_SET_UP = "Sign-in isn't set up: SUPABASE_URL is not set.";
 
 let listener: (event: string) => void = () => {};
 function session(has: boolean) {
@@ -29,7 +31,24 @@ describe("AuthGate", () => {
     path = "/study/1";
     vi.clearAllMocks();
     vi.mocked(isLeaving).mockReturnValue(false);
+    vi.mocked(signInSetupError).mockReturnValue(null);
     window.history.replaceState(null, "", "/");
+  });
+
+  it("says sign-in isn't set up, without making a client, when the build had no Supabase URL", () => {
+    vi.mocked(signInSetupError).mockReturnValue(NOT_SET_UP);
+    render(<AuthGate>private</AuthGate>);
+    expect(screen.getByRole("alert")).toHaveTextContent(NOT_SET_UP);
+    expect(screen.queryByText("private")).not.toBeInTheDocument();
+    expect(supabase).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("still lets the sign-in page render when sign-in isn't set up", () => {
+    path = "/sign-in";
+    vi.mocked(signInSetupError).mockReturnValue(NOT_SET_UP);
+    render(<AuthGate>public</AuthGate>);
+    expect(screen.getByText("public")).toBeInTheDocument();
   });
 
   it("keeps the query string in next", async () => {

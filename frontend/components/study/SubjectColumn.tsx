@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import ErrorCard from "@/components/ErrorCard";
-import { ThemeToggle } from "@/components/Header";
+import { SignOutButton, ThemeToggle } from "@/components/Header";
 import { getJson } from "@/lib/api";
 import { modalKeys, useFocusReturn } from "@/lib/modal";
 import { percent } from "@/lib/format";
@@ -119,6 +119,7 @@ export default function SubjectColumn({ subjectId, updates, concepts = null, lea
           )}
         </div>
         <ThemeToggle plain />
+        <SignOutButton plain />
       </div>
       {open && <div aria-hidden="true" data-scrim className={styles.scrim} onClick={() => setOpen(false)} />}
       <aside

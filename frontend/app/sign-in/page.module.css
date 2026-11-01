@@ -194,6 +194,11 @@
   cursor: pointer;
 }
 
+.google:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .icon {
   fill: none;
   stroke: currentColor;
@@ -208,4 +213,8 @@
   font-size: 14px;
   color: var(--ink-2);
   cursor: pointer;
+}
+
+.remember input {
+  accent-color: var(--accent);
 }

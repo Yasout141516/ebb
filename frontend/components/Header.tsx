@@ -62,6 +62,22 @@ export function ThemeToggle({ plain = false }: { plain?: boolean }) {
   );
 }
 
+/**
+ * Sign out. `plain`: a full touch target, as in the 375 px bars, which stand in for the
+ * header on phones.
+ */
+export function SignOutButton({ plain = false }: { plain?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={() => void signOut()}
+      className={`${styles.signOut} ${plain ? styles.signOutPlain : ""} hov`}
+    >
+      Sign out
+    </button>
+  );
+}
+
 /** Whether /me says this user may see the Costs page; false until it says so, and if it can't be reached. */
 function useCostsOn(enabled: boolean): boolean {
   const [on, setOn] = useState(false);
@@ -119,7 +135,7 @@ export default function Header({ backup = false, minimal = false }: { backup?: b
               link(
                 "/costs",
                 <>
-                  Costs <span className={styles.tag}>dev only</span>
+                  Costs <span className={styles.tag}>admin</span>
                 </>,
                 true,
               )}
@@ -134,9 +150,7 @@ export default function Header({ backup = false, minimal = false }: { backup?: b
           </span>
         )}
         <ThemeToggle />
-        <button type="button" onClick={() => void signOut()} className={`${styles.signOut} hov`}>
-          Sign out
-        </button>
+        <SignOutButton />
       </div>
     </header>
   );

@@ -2,7 +2,9 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { isLeaving, supabase } from "@/lib/auth";
+import { isLeaving, signInSetupError, supabase } from "@/lib/auth";
+import styles from "./AuthGate.module.css";
+import ErrorCard from "./ErrorCard";
 
 /** The pages that must render without a session: the sign-in screen and the OAuth return. */
 const isPublic = (path: string) => path === "/sign-in" || path.startsWith("/auth/");
@@ -10,16 +12,17 @@ const isPublic = (path: string) => path === "/sign-in" || path.startsWith("/auth
 /**
  * Every other page needs a session. Until the stored session has been read it renders
  * nothing, so a signed-out visitor never sees (or fetches) anything private before being
- * sent to sign-in.
+ * sent to sign-in. A build without the Supabase URL says so in place of every page.
  */
 export default function AuthGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [signedIn, setSignedIn] = useState(false);
   const open = isPublic(pathname);
+  const setupError = signInSetupError();
 
   useEffect(() => {
-    if (open) return;
+    if (open || setupError) return;
     let alive = true;
     const toSignIn = () => {
       // signOut and sessionEnded are already taking the page to sign-in, with their own address.
@@ -45,7 +48,14 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       alive = false;
       data.subscription.unsubscribe();
     };
-  }, [open, pathname, router]);
+  }, [open, setupError, pathname, router]);
 
+  if (!open && setupError) {
+    return (
+      <div className={styles.full}>
+        <ErrorCard title={setupError} />
+      </div>
+    );
+  }
   return open || signedIn ? children : null;
 }

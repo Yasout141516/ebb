@@ -1,5 +1,19 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { REMEMBER_KEY, remembered, safeNext } from "./auth";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { REMEMBER_KEY, remembered, safeNext, signInSetupError } from "./auth";
+
+describe("signInSetupError", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("says so when the website was built without the Supabase URL", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    expect(signInSetupError()).toBe("Sign-in isn't set up: SUPABASE_URL is not set.");
+  });
+
+  it("is null when the URL is there", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proj.supabase.co");
+    expect(signInSetupError()).toBeNull();
+  });
+});
 
 describe("safeNext", () => {
   it("keeps a path on this site", () => {

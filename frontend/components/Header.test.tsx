@@ -39,12 +39,13 @@ describe("Header", () => {
     expect(screen.getByRole("link", { name: "Progress" })).not.toHaveAttribute("aria-current");
   });
 
-  it("shows Costs with a dev-only tag when /me costs is true", async () => {
+  it("shows Costs with an admin tag when /me costs is true", async () => {
     vi.mocked(getJson).mockResolvedValue(me(true));
     render(<Header />);
     const link = await screen.findByRole("link", { name: /Costs/ });
     expect(link).toHaveAttribute("href", "/costs"); // no subject id, unlike Study and Progress
-    expect(link).toHaveTextContent("dev only");
+    expect(link).toHaveTextContent("admin");
+    expect(link).not.toHaveTextContent("dev only");
   });
 
   it("hides Costs when /me costs is false", async () => {
