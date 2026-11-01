@@ -4,7 +4,11 @@ import { accessToken, sessionEnded } from "./auth";
 import type { SseEvent } from "./sse";
 import { CUT_OFF } from "./sse";
 
-vi.mock("./auth", () => ({ accessToken: vi.fn().mockResolvedValue("t"), sessionEnded: vi.fn() }));
+vi.mock("./auth", () => ({
+  accessToken: vi.fn().mockResolvedValue("t"),
+  currentToken: vi.fn().mockReturnValue("t"),
+  sessionEnded: vi.fn(),
+}));
 
 /** A stand-in XMLHttpRequest the test drives by hand. */
 class FakeXhr {
@@ -178,11 +182,11 @@ describe("signed-in requests", () => {
 describe("postOnLeave", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("sends the token as the plain-text body, with no headers", async () => {
+  it("calls fetch at once, with the cached token as the plain-text body and no headers", () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
     postOnLeave("/sessions/s/release");
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledTimes(1); // synchronously: no await, no microtask
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`${API_URL}/sessions/s/release`);
     expect(init).toEqual({ method: "POST", keepalive: true, body: "t" });

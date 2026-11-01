@@ -13,6 +13,13 @@ export function remembered(): boolean {
 }
 
 let client: SupabaseClient | null = null;
+// The current access token, kept in memory so a closing page can read it without waiting.
+let token: string | null = null;
+
+/** The access token as last seen, or null: for the closing-tab request, which cannot await. */
+export function currentToken(): string | null {
+  return token;
+}
 
 /**
  * The page's one Supabase client, made on first use (the build inlines the two NEXT_PUBLIC_
@@ -20,20 +27,33 @@ let client: SupabaseClient | null = null;
  * sessionStorage, so it ends with the tab or browser.
  */
 export function supabase(): SupabaseClient {
-  client ??= createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-    {
-      auth: {
-        flowType: "pkce",
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-        storageKey: STORAGE_KEY,
-        storage: remembered() ? localStorage : sessionStorage,
+  if (!client) {
+    const made = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+      {
+        auth: {
+          flowType: "pkce",
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
+          storageKey: STORAGE_KEY,
+          storage: remembered() ? localStorage : sessionStorage,
+        },
       },
-    },
-  );
+    );
+    client = made;
+    // Sign-in, refresh and sign-out all arrive here; the first call seeds the token.
+    made.auth.onAuthStateChange((_event, session) => {
+      token = session?.access_token ?? null;
+    });
+    made.auth.getSession().then(
+      ({ data }) => {
+        token ??= data.session?.access_token ?? null;
+      },
+      () => {},
+    );
+  }
   return client;
 }
 
@@ -57,7 +77,8 @@ export async function signInWithGoogle(remember: boolean, next: string): Promise
 /** The signed-in user's access token (refreshed when due), or null when signed out. */
 export async function accessToken(): Promise<string | null> {
   const { data } = await supabase().auth.getSession();
-  return data.session?.access_token ?? null;
+  token = data.session?.access_token ?? null;
+  return token;
 }
 
 export async function signOut(): Promise<void> {
@@ -67,6 +88,7 @@ export async function signOut(): Promise<void> {
       // offline or already signed out: the stored session is cleared below anyway
     });
   for (const storage of [localStorage, sessionStorage]) storage.removeItem(STORAGE_KEY);
+  token = null;
   // A full page load, on purpose: it drops everything the signed-out page held in memory.
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   location.assign("/sign-in");

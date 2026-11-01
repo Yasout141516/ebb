@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The Supabase client is replaced; each test gets a fresh auth module (and so a fresh client).
+const auth = {
+  signInWithOAuth: vi.fn(),
+  signOut: vi.fn(),
+  getSession: vi.fn(),
+  onAuthStateChange: vi.fn(),
+};
+const createClient = vi.fn(() => ({ auth }));
+vi.mock("@supabase/supabase-js", () => ({ createClient }));
+
+const assign = vi.fn();
+
+beforeEach(() => {
+  vi.resetModules();
+  auth.signInWithOAuth.mockResolvedValue({ error: null });
+  auth.signOut.mockResolvedValue({ error: null });
+  auth.getSession.mockResolvedValue({ data: { session: { access_token: "seed" } } });
+  vi.stubGlobal("location", { origin: "http://localhost:3000", assign, pathname: "/", search: "" });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+describe("signInWithGoogle", () => {
+  it("stores the choice and asks Google to come back to the callback with a safe next", async () => {
+    const { signInWithGoogle, REMEMBER_KEY } = await import("./auth");
+    await signInWithGoogle(false, "/study/1?x=2");
+    expect(localStorage.getItem(REMEMBER_KEY)).toBe("false");
+    expect(auth.signInWithOAuth).toHaveBeenCalledWith({
+      provider: "google",
+      options: { redirectTo: "http://localhost:3000/auth/callback?next=%2Fstudy%2F1%3Fx%3D2" },
+    });
+  });
+
+  it("sends an unsafe next to the home page", async () => {
+    const { signInWithGoogle } = await import("./auth");
+    await signInWithGoogle(true, "//evil.example");
+    expect(auth.signInWithOAuth.mock.calls[0][0].options.redirectTo).toBe(
+      "http://localhost:3000/auth/callback?next=%2F",
+    );
+  });
+
+  it("keeps an unticked session in sessionStorage", async () => {
+    const { signInWithGoogle } = await import("./auth");
+    await signInWithGoogle(false, "/");
+    const options = (createClient.mock.calls[0] as unknown[])[2] as { auth: { storage: Storage } };
+    expect(options.auth.storage).toBe(sessionStorage);
+  });
+});
+
+describe("signOut", () => {
+  it("clears both storages and goes to sign-in", async () => {
+    const { signOut, currentToken, supabase, STORAGE_KEY } = await import("./auth");
+    supabase();
+    await vi.waitFor(() => expect(currentToken()).toBe("seed"));
+    localStorage.setItem(STORAGE_KEY, "x");
+    sessionStorage.setItem(STORAGE_KEY, "y");
+    await signOut();
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(currentToken()).toBeNull();
+    expect(assign).toHaveBeenCalledWith("/sign-in");
+  });
+});
+
+describe("currentToken", () => {
+  it("follows the session as it changes", async () => {
+    const { currentToken, supabase } = await import("./auth");
+    expect(currentToken()).toBeNull();
+    supabase();
+    const listener = auth.onAuthStateChange.mock.calls[0][0];
+    listener("TOKEN_REFRESHED", { access_token: "fresh" });
+    expect(currentToken()).toBe("fresh");
+    listener("SIGNED_OUT", null);
+    expect(currentToken()).toBeNull();
+  });
+});

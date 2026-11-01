@@ -1,5 +1,5 @@
 // sse.ts imports from this module too; each side uses the other only inside functions.
-import { accessToken, sessionEnded } from "./auth";
+import { accessToken, currentToken, sessionEnded } from "./auth";
 import { SOMETHING_WRONG } from "./notices";
 import { CUT_OFF, parseSse, type SseEvent } from "./sse";
 
@@ -84,16 +84,16 @@ export function postJson<T>(path: string, body?: unknown, signal?: AbortSignal):
 }
 
 /**
- * POST as the page goes away: `keepalive` lets the request outlive the page. The token rides
+ * POST as the page goes away: `keepalive` lets the request outlive the page. The token (the
+ * one kept in memory, since nothing can be awaited now) rides
  * as a plain-text body, not an Authorization header: a header (or a JSON content type) would
  * make the browser send a preflight first. Nothing waits for the answer.
  */
 export function postOnLeave(path: string): void {
-  accessToken()
-    .then((token) => fetch(`${API_URL}${path}`, { method: "POST", keepalive: true, body: token ?? undefined }))
-    .catch(() => {
-      // the page is gone: there is no one to tell
-    });
+  // No await before fetch: the page may be gone before a token lookup finished.
+  fetch(`${API_URL}${path}`, { method: "POST", keepalive: true, body: currentToken() ?? undefined }).catch(() => {
+    // the page is gone: there is no one to tell
+  });
 }
 
 export function del(path: string, signal?: AbortSignal): Promise<void> {

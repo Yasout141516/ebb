@@ -3,7 +3,7 @@ import { ApiError, SESSION_ENDED } from "./api";
 import { sessionEnded } from "./auth";
 import { CUT_OFF, UNREADABLE, parseSse, streamPost } from "./sse";
 
-vi.mock("./auth", () => ({ accessToken: vi.fn().mockResolvedValue("t"), sessionEnded: vi.fn() }));
+vi.mock("./auth", () => ({ accessToken: vi.fn().mockResolvedValue("t"), currentToken: vi.fn(), sessionEnded: vi.fn() }));
 
 describe("parseSse", () => {
   it("parses an event with JSON data", () => {
