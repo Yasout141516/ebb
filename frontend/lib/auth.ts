@@ -70,7 +70,8 @@ export function supabase(): SupabaseClient {
 /**
  * `next` if it is a path on this site; anything else becomes "/". It is resolved the way the
  * browser would, so tricks like "/\t/evil.example" (browsers drop tabs and newlines, leaving
- * "//evil.example") cannot lead to another site.
+ * "//evil.example") cannot lead to another site. The resolved path is checked too: dot segments
+ * ("/.//evil.example") resolve to a path that itself starts with "//".
  */
 export function safeNext(next: string | null | undefined): string {
   if (!next || !next.startsWith("/")) return "/";
@@ -78,7 +79,8 @@ export function safeNext(next: string | null | undefined): string {
   const origin = typeof location === "undefined" ? "http://ebb.invalid" : location.origin;
   try {
     const url = new URL(next, origin);
-    if (url.origin === origin) return url.pathname + url.search + url.hash;
+    const path = url.pathname + url.search + url.hash;
+    if (url.origin === origin && !path.startsWith("//") && !path.startsWith("/\\")) return path;
   } catch {
     // not a URL at all
   }
