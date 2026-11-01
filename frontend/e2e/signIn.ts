@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import type { Page } from "@playwright/test";
 
 // What the e2e API server (backend/tests/e2e_server.py) is configured to accept.
-const SECRET = "e2e-secret";
+const SECRET = "ebb-e2e-secret-ebb-e2e-secret-0001";
 const ISSUER = "http://localhost:54321/auth/v1";
 const USER = "00000000-0000-0000-0000-000000000001";
 const EMAIL = "learner@example.com";

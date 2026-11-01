@@ -28,8 +28,8 @@ Code makes every decision; the LLM only generates questions, grades short answer
 
 ## Where things stand
 
-- **Milestone 6 part 1, sign in with Google, is built on branch `worktree-m6-sign-in`** (not merged,
-  not pushed). Spec: `docs/superpowers/specs/2026-11-01-sign-in-design.md`. What it added:
+- **Milestone 6 part 1, sign in with Google, is built on branch `worktree-m6-sign-in`**, awaiting
+  the owner's live Google test and merge (not merged, not pushed). Spec: `docs/superpowers/specs/2026-11-01-sign-in-design.md`. What it added:
   - the backend requires a Supabase login token on every API request (`api/auth.py`: ES256/RS256
     through the project's JWKS, or HS256 with `SUPABASE_JWT_SECRET`; issuer and audience checked)
     and uses its `sub` as the user id per request; a profile row is made on a first request;
@@ -47,13 +47,12 @@ Code makes every decision; the LLM only generates questions, grades short answer
     reachable from the CLI only (start clean, owner's decision); the app's data stays in the
     local Postgres until hosting;
   - the browser test signs in with a stored session and a token it signs itself
-    (`frontend/e2e/signIn.ts`; the e2e server trusts the secret `e2e-secret`) and has a new
+    (`frontend/e2e/signIn.ts`; the e2e server trusts the secret `ebb-e2e-secret-ebb-e2e-secret-0001`) and has a new
     signed-out test. Not yet tried: a real Google sign-in against a real Supabase project, which
     needs the owner's Supabase project and Google client.
 
-- **The pre-milestone-5 round is built** on branch `pre-m5-learn-gateway-costs` (worktree
-  `.claude/worktrees/pre-m5`); its whole-branch review is done and
-  its fix wave applied; a live smoke run with real keys is still needed before merge. Spec:
+- **The pre-milestone-5 round is merged and pushed (2026-10-31, `795fd09`)**, after a live smoke
+  run, `/simplify` and `/code-review`. Spec:
   `docs/superpowers/specs/2026-10-27-learn-phase-gateway-costs-design.md`; the 33 decisions taken
   on the owner's behalf and the deferred minor items: `docs/superpowers/pre-m5-rulings.md`.
   What it added:
@@ -75,10 +74,10 @@ Code makes every decision; the LLM only generates questions, grades short answer
   - The browser test now covers lesson, "Answer this for me", a suggestion chip, ready, a
     multiple-choice answer and the Costs page. `backend/tests/e2e_server.py` records
     representative `LlmCall`s for its fake tutor's calls, since the fake bypasses the gateway.
-  - **Before the first start of this branch against the real database**, back it up as
-    `ebb_pre005` (README, Run it): the API migrates `ebb` to `006`. The branch adds Python
-    (`langchain-openai`) and npm (`react-markdown`, `remark-gfm`) packages, so start it with
-    `docker compose up --build` (or `docker compose build` first): plain `up` reuses old images.
+  - Before the first start against the real database, back it up as `ebb_pre005` (README, Run
+    it): the API migrates `ebb` to `006`. It added Python (`langchain-openai`) and npm
+    (`react-markdown`, `remark-gfm`) packages, so start with `docker compose up --build`: plain
+    `up` reuses old images.
 
 - **Milestone 4 is merged and pushed (2026-10-27).** `docker compose up` starts the database,
   the API (port 8000) and the website (http://localhost:3000), all bound to this PC only:
@@ -236,27 +235,20 @@ cd frontend; npm test; npm run typecheck; npm run lint; npm run e2e   # e2e: npx
 
 ## Next steps
 
-00. **Milestone 6 part 1:** the owner makes the Supabase project and Google client (README, "Set up
-   sign-in"), tries a real sign-in (Remember me ticked and unticked, Sign out, a second Google
-   account sees nothing of the first, Costs only for the admin email), then whole-branch review,
-   `/code-review`, `/simplify` and merge with the owner's OK.
-0. **Pre-5 branch (merged already):** the whole-branch review and merge (with the owner's OK), after the owner
-   tries it: back up `ebb_pre005`, `docker compose up --build`, open a new concept (lesson streams,
-   "Answer this for me", a chip, "I'm ready, quiz me", first question is multiple choice), then
-   look at Costs. Worth a live check: that Groq returns token usage while streaming (else the
-   Costs rows honestly show "not reported"). Deferred: switching models when the main one is
-   slow, and token-saving tweaks (`m4-followups.md`, "Found in use").
-1. **The owner tests milestone 4 hands-on** against the spec's *Done when* list:
-   - back up `ebb` first (above; restore command in the README), set `EBB_TIMEZONE`;
-   - `docker compose up` (first build takes a few minutes), open http://localhost:3000;
-   - create a subject from a topic and one from a lecture PDF in `notes/`, study a full session
-     (incl. a dispute, a refresh mid-session, closing the tab and resuming), check the
-     dashboard, and run `ebb study` in a terminal at the same time;
-   - review the "Worth a look with the owner" items at the top of `m4-followups.md` (invented
-     add-notes copy, the subject gauge metric, "due yesterday", R30 tide note, amber fall,
-     straight apostrophes, "p. 12").
-   Fix what the owner reports before starting milestone 5.
-2. **Milestone 5 is cut** (owner, 2026-11-01); the notes below are kept only in case it returns. It was: flashcards, exam mode, PDF export, resource search (FR-10–FR-13). Start with
+1. **Milestone 6 part 1 (sign-in):** the owner makes the Supabase project and Google client
+   (README, "Set up sign-in"), then tries a real sign-in: Remember me ticked and unticked, Sign
+   out, a second Google account sees nothing of the first, Costs only for the admin email. Then
+   whole-branch review, `/code-review`, `/simplify` and merge with the owner's OK. Fix what the
+   owner reports first.
+2. Milestone 6 part 2, hosting: the website, API and database online (Supabase Postgres, with
+   the app's data moved there; the backend host is still open, Cloud Run vs Render, see
+   `docs/plan-reviews.md`). Sign-in is already done in part 1.
+3. When Mistral's account is active: re-test it, then rebuild the eval set with Mistral as the
+   writer (`cd backend; uv run ebb eval build --force`, then `eval run`) and commit the results.
+4. Leftovers: `docs/superpowers/m4-followups.md` (incl. what `/simplify` deferred: one failure
+   mapping, a per-instance locking strategy, server-side same-driver wait, turn ids in the
+   payload…), `m3-followups.md` (eval improvements, terminal polish).
+5. **Milestone 5 is cut** (owner, 2026-11-01); the notes below are kept only in case it returns. It was: flashcards, exam mode, PDF export, resource search (FR-10–FR-13). Start with
    `superpowers:brainstorming` (options to choose from). Inputs the brainstorm should cover:
    - the prototype's screens `04 Flashcards`, `05 Exam`, `05b Exam results` (build them like
      the prototype, as in M4) and where their entry points go back in (the workspace's hidden
@@ -281,14 +273,6 @@ cd frontend; npm test; npm run typecheck; npm run lint; npm run e2e   # e2e: npx
      and 200,000 tokens a day; the daily cap is 300 calls; Mistral is still inactive.
    Then the usual flow: written design → `writing-plans` → subagent-driven development in a new
    worktree → final review → `/code-review` → `/simplify` → merge with the owner's OK.
-3. When Mistral's account is active: re-test it, then rebuild the eval set with Mistral as the
-   writer (`cd backend; uv run ebb eval build --force`, then `eval run`) and commit the results.
-4. Milestone 6 part 2, hosting: the website, API and database online (Supabase Postgres, with
-   the app's data moved there; the backend host is still open, Cloud Run vs Render, see
-   `docs/plan-reviews.md`). Sign-in is already done in part 1.
-5. Leftovers: `docs/superpowers/m4-followups.md` (incl. what `/simplify` deferred: one failure
-   mapping, a per-instance locking strategy, server-side same-driver wait, turn ids in the
-   payload…), `m3-followups.md` (eval improvements, terminal polish).
 6. Housekeeping the owner can approve: drop `ebb_m3` and the two old Docker volume backups
    (`ebb_ebb-pgdata-m1-backup`, `m1-core-loop_ebb-pgdata`) once happy; an empty folder
    `.claude/worktrees/m4-web-app` may be left behind (safe to delete).

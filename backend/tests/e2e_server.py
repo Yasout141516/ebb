@@ -107,7 +107,7 @@ def main() -> None:
     # The browser test signs its own login tokens with this secret; its learner is an admin,
     # so the Costs page shows.
     settings.supabase_url = "http://localhost:54321"
-    settings.supabase_jwt_secret = "e2e-secret"
+    settings.supabase_jwt_secret = "ebb-e2e-secret-ebb-e2e-secret-0001"
     settings.ebb_admin_emails = "learner@example.com"
     auth = verifier_from_settings(settings)
     services = replace(base, tutor=tutor, sessions=sessions, learn=learn, auth=auth)

@@ -11,8 +11,8 @@ routing) and the LLM only generates questions, grades and teaches.
 
 ## Status
 
-Milestone 6 part 1 is built on a branch: sign in with Google (Supabase), so each person sees only
-their own subjects. Hosting is part 2. Milestone 5 (flashcards, exam mode) was cut. Before that,
+Sign in with Google (Supabase, milestone 6 part 1) is built, so each person sees only their own
+subjects. Hosting is part 2. Milestone 5 (flashcards, exam mode) was cut. Before that,
 milestone 4 of 6 was built: Ebb now has a website (onboarding, the study workspace and a
 progress dashboard) on top of a FastAPI backend, next to the terminal app. Milestone 3 added
 notes uploads with cited answers, web questions when Ebb repeats itself, grade disputes and a
@@ -32,9 +32,14 @@ Ebb has no passwords of its own: Supabase handles "Continue with Google" and giv
 login token, which the API checks on every request. You do this once.
 
 1. At https://supabase.com make a free project. Under Project Settings, then API, copy the
-   **Project URL** and the **anon public** key.
-2. In the Google Cloud console (https://console.cloud.google.com), under APIs & Services, then
-   Credentials, create an **OAuth client ID** of type "Web application". Under "Authorized
+   **Project URL** and the **anon / publishable** key (the label depends on the dashboard version).
+2. In the Google Cloud console (https://console.cloud.google.com), make or pick a project. Under
+   Google Auth Platform (older consoles: APIs & Services, then OAuth consent screen), set up the
+   **consent screen**: user type **External**, an app name, your support email, and the scopes
+   `email`, `profile` and `openid`. Then **publish** it (Publish app, so its status becomes "In
+   production"): in "Testing" status only the test users you list can sign in, and Ebb is meant
+   for any Google account. (The default scopes need no Google review.) Then, under Clients (older:
+   Credentials), create an **OAuth client ID** of type "Web application". Under "Authorized
    redirect URIs" add your Supabase callback, which Supabase shows you on its Google provider
    page (it looks like `https://<project>.supabase.co/auth/v1/callback`). Copy the client ID and
    secret.
@@ -148,11 +153,11 @@ Models are chosen per kind of work (a role) as `provider:model`, where the provi
 ### The Costs page (admins only)
 
 With `EBB_SHOW_COSTS` on, a signed-in admin (an address in `EBB_ADMIN_EMAILS`) sees a "Costs" link
-in the header to a page of totals,
-a tokens-per-day chart, per-role and per-model health, a table of the latest calls and
-anomalies (for example a call far slower than that endpoint's usual). It shows every user's
-calls, and the API refuses it to anyone who is not an admin. Costs are **estimates for a paid plan**: tokens times the price per million that the
-model's provider lists. Ebb uses free plans today, so what you really pay is $0; a model on a free
+in the header to a page of totals, a tokens-per-day chart, per-role and per-model health, a
+table of the latest calls and anomalies (for example a call far slower than that endpoint's
+usual). It shows every user's calls, and the API refuses it to anyone who is not an admin. Costs
+are **estimates for a paid plan**: tokens times the price per million that the model's provider
+lists. Ebb uses free plans today, so what you really pay is $0; a model on a free
 plan is labelled as such. Only Groq `openai/gpt-oss-120b` has a price, read from Groq's page (its
 source and date are on the Costs page). A model with no recorded price, such as Mistral's
 `-latest` models (no Mistral page says which version the alias serves), shows "price unknown"
