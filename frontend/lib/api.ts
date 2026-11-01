@@ -1,8 +1,11 @@
 // sse.ts imports from this module too; each side uses the other only inside functions.
+import { accessToken, sessionEnded } from "./auth";
 import { SOMETHING_WRONG } from "./notices";
 import { CUT_OFF, parseSse, type SseEvent } from "./sse";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export const SESSION_ENDED = "Your session ended. Sign in again.";
 
 export class ApiError extends Error {
   status: number;
@@ -14,8 +17,12 @@ export class ApiError extends Error {
   }
 }
 
-/** The error a failed answer carries: the body's `error` or `notice`, else a plain fallback. */
+/** The error a failed answer carries: the body's `error` or `notice`, else a plain fallback. A 401 sends the page to sign in. */
 function errorFrom(status: number, text: string): ApiError {
+  if (status === 401) {
+    sessionEnded();
+    return new ApiError(401, SESSION_ENDED);
+  }
   let message = `Something went wrong (${status}).`;
   try {
     const body = JSON.parse(text);
@@ -48,8 +55,17 @@ export function messageOf(error: unknown): string {
   return SOMETHING_WRONG;
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, init);
+/** `headers` plus the signed-in user's token, when there is one. */
+export async function withToken(headers: Record<string, string> = {}): Promise<Record<string, string>> {
+  const token = await accessToken();
+  return token ? { ...headers, Authorization: `Bearer ${token}` } : headers;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers: await withToken(init.headers as Record<string, string> | undefined),
+  });
   if (!response.ok) throw await errorOf(response);
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }
@@ -68,14 +84,16 @@ export function postJson<T>(path: string, body?: unknown, signal?: AbortSignal):
 }
 
 /**
- * POST with no body as the page goes away: `keepalive` lets the request outlive the page,
- * and without a body (or its JSON content type) the browser needs no preflight first.
- * Nothing waits for the answer.
+ * POST as the page goes away: `keepalive` lets the request outlive the page. The token rides
+ * as a plain-text body, not an Authorization header: a header (or a JSON content type) would
+ * make the browser send a preflight first. Nothing waits for the answer.
  */
 export function postOnLeave(path: string): void {
-  fetch(`${API_URL}${path}`, { method: "POST", keepalive: true }).catch(() => {
-    // the page is gone: there is no one to tell
-  });
+  accessToken()
+    .then((token) => fetch(`${API_URL}${path}`, { method: "POST", keepalive: true, body: token ?? undefined }))
+    .catch(() => {
+      // the page is gone: there is no one to tell
+    });
 }
 
 export function del(path: string, signal?: AbortSignal): Promise<void> {
@@ -88,19 +106,21 @@ export function del(path: string, signal?: AbortSignal): Promise<void> {
  * because only it reports how much of the body has been sent: `onProgress` gets 0–100.
  * Aborting `signal` aborts the request and rejects with an AbortError.
  */
-export function uploadFile(
+export async function uploadFile(
   path: string,
   file: File,
   onProgress: (percent: number) => void,
   onEvent: (e: SseEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  const token = await accessToken();
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new DOMException("Upload cancelled", "AbortError"));
     const xhr = new XMLHttpRequest();
     const separator = path.includes("?") ? "&" : "?";
     xhr.open("POST", `${API_URL}${path}${separator}name=${encodeURIComponent(file.name)}`);
     xhr.setRequestHeader("Accept", "text/event-stream");
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     let consumed = 0;
     let carry = "";
     let failed = false;

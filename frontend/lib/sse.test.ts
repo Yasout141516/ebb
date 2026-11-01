@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "./api";
+import { ApiError, SESSION_ENDED } from "./api";
+import { sessionEnded } from "./auth";
 import { CUT_OFF, UNREADABLE, parseSse, streamPost } from "./sse";
+
+vi.mock("./auth", () => ({ accessToken: vi.fn().mockResolvedValue("t"), sessionEnded: vi.fn() }));
 
 describe("parseSse", () => {
   it("parses an event with JSON data", () => {
@@ -81,6 +84,17 @@ describe("streamPost", () => {
     expect(url).toBe("http://localhost:8000/sessions/t/reply");
     expect(init.method).toBe("POST");
     expect(init.body).toBe('{"driver":"d"}');
+    expect(init.headers).toMatchObject({ Authorization: "Bearer t" });
+  });
+
+  it("ends the session on a 401", async () => {
+    const response = new Response('{"error":"Sign in to continue."}', { status: 401 });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    await expect(streamPost("/x", {}, () => {})).rejects.toMatchObject({
+      status: 401,
+      message: SESSION_ENDED,
+    });
+    expect(sessionEnded).toHaveBeenCalledOnce();
   });
 
   it("rejects with the error text of a 409", async () => {

@@ -1,4 +1,4 @@
-import { API_URL, ApiError, errorOf } from "./api";
+import { API_URL, ApiError, errorOf, withToken } from "./api";
 
 export const UNREADABLE = "The answer came back garbled. Try again.";
 export const CUT_OFF = "The connection closed before the answer finished. Try again.";
@@ -49,7 +49,7 @@ export async function streamPost(
 ): Promise<void> {
   const response = await fetch(`${API_URL}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    headers: await withToken({ "Content-Type": "application/json", Accept: "text/event-stream" }),
     body: JSON.stringify(body),
     signal,
   });

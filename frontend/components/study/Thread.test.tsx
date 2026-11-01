@@ -14,6 +14,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   getJson: vi.fn(),
   postJson: vi.fn(),
 }));
+vi.mock("@/lib/auth", () => ({ accessToken: vi.fn().mockResolvedValue("t"), sessionEnded: vi.fn() }));
 vi.mock("@/lib/sse", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sse")>()),
   streamPost: vi.fn(),
@@ -482,10 +483,13 @@ describe("this tab's own session", () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
     await startedAt(mcq());
     act(() => void window.dispatchEvent(new Event("pagehide")));
-    expect(fetch).toHaveBeenCalledWith(`${API_URL}/sessions/t1/release?driver=drv-1`, {
-      method: "POST",
-      keepalive: true,
-    });
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(`${API_URL}/sessions/t1/release?driver=drv-1`, {
+        method: "POST",
+        keepalive: true,
+        body: "t",
+      }),
+    );
     fetch.mockRestore();
   });
 
