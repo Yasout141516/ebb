@@ -22,9 +22,9 @@ Code makes every decision; the LLM only generates questions, grades short answer
 | 2. Spaced review + resumable sessions (FR-6, FR-7) | Done, merged at `05c0f1f` |
 | 3. Uploads with cited answers, web questions, grade disputes, grading eval (FR-8, FR-9, NFR-2) | Done, merged to `main` and pushed on 2026-10-22 |
 | 4. FastAPI backend + Next.js frontend from the prototype | Done, merged to `main` and pushed on 2026-10-27 (`7cd4589`); the owner's hands-on test is still to do |
-| Pre-5: shuffled options, LLM gateway + OpenRouter, Costs page, learn phase | Built on branch `pre-m5-learn-gateway-costs` (not merged yet; the owner tests it hands-on) |
-| 5. Flashcards, exam mode, PDF export, resource search (FR-10–FR-13) | **Next** — not started |
-| 6. Auth (Supabase) and deployment (FR-14, NFR-13, NFR-14) | Later |
+| Pre-5: shuffled options, LLM gateway + OpenRouter, Costs page, learn phase | Done, merged to `main` and pushed on 2026-10-31 (`795fd09`), after a live smoke run, `/simplify` and `/code-review` |
+| 5. Flashcards, exam mode, PDF export, resource search (FR-10–FR-13) | **Cut** by the owner on 2026-11-01: they would make the app convoluted. Lessons already search the web (Tavily) and cite only returned pages, which covers FR-12's intent |
+| 6. Auth (Supabase) and deployment (FR-14, NFR-13, NFR-14) | **Next**: secure sign-in first, then deploy |
 
 ## Where things stand
 
