@@ -54,6 +54,55 @@ describe("signInWithGoogle", () => {
   });
 });
 
+describe("signInWithGoogle storage", () => {
+  it("drops an old session from the storage it will not use", async () => {
+    const { signInWithGoogle, STORAGE_KEY } = await import("./auth");
+    localStorage.setItem(STORAGE_KEY, "old");
+    await signInWithGoogle(false, "/");
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    sessionStorage.setItem(STORAGE_KEY, "old");
+    await signInWithGoogle(true, "/");
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+});
+
+describe("sessionEnded", () => {
+  const at = (pathname: string, search = "") =>
+    vi.stubGlobal("location", { origin: "http://localhost:3000", assign, pathname, search });
+
+  it("forgets the session, then goes to sign-in with the page to come back to", async () => {
+    const { sessionEnded, currentToken, supabase, STORAGE_KEY } = await import("./auth");
+    supabase();
+    await vi.waitFor(() => expect(currentToken()).toBe("seed"));
+    localStorage.setItem(STORAGE_KEY, "x");
+    sessionStorage.setItem(STORAGE_KEY, "y");
+    at("/study/1", "?a=b");
+    assign.mockImplementation(() => {
+      // already forgotten by the time the browser leaves
+      expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+      expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+      expect(currentToken()).toBeNull();
+    });
+    sessionEnded();
+    expect(assign).toHaveBeenCalledWith("/sign-in?ended=1&next=%2Fstudy%2F1%3Fa%3Db");
+  });
+
+  it("redirects once however many requests fail together", async () => {
+    const { sessionEnded } = await import("./auth");
+    at("/study/1");
+    sessionEnded();
+    sessionEnded();
+    expect(assign).toHaveBeenCalledOnce();
+  });
+
+  it.each(["/sign-in", "/auth/callback"])("does nothing on %s", async (path) => {
+    const { sessionEnded } = await import("./auth");
+    at(path);
+    sessionEnded();
+    expect(assign).not.toHaveBeenCalled();
+  });
+});
+
 describe("signOut", () => {
   it("clears both storages and goes to sign-in", async () => {
     const { signOut, currentToken, supabase, STORAGE_KEY } = await import("./auth");

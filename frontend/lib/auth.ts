@@ -66,6 +66,8 @@ export function safeNext(next: string | null | undefined): string {
 /** Remember the choice, rebuild the client for the right storage, and go to Google. */
 export async function signInWithGoogle(remember: boolean, next: string): Promise<void> {
   localStorage.setItem(REMEMBER_KEY, String(remember));
+  // Nothing of an earlier session may stay in the storage this one will not use.
+  (remember ? sessionStorage : localStorage).removeItem(STORAGE_KEY);
   client = null;
   const { error } = await supabase().auth.signInWithOAuth({
     provider: "google",
@@ -94,8 +96,18 @@ export async function signOut(): Promise<void> {
   location.assign("/sign-in");
 }
 
-/** The session is gone: back to sign-in, then back here. */
+let leaving = false;
+
+/**
+ * The session is gone: forget it, then go to sign-in and back here. Does nothing on the
+ * sign-in pages themselves, and only once however many requests failed together.
+ */
 export function sessionEnded(): void {
+  if (leaving || location.pathname === "/sign-in" || location.pathname.startsWith("/auth/")) return;
+  leaving = true;
+  // The backend rejected this session: sign-in must not find it and send the user straight back.
+  for (const storage of [localStorage, sessionStorage]) storage.removeItem(STORAGE_KEY);
+  token = null;
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- see signOut
   location.assign(`/sign-in?ended=1&next=${encodeURIComponent(location.pathname + location.search)}`);
 }
