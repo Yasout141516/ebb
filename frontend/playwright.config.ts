@@ -23,7 +23,13 @@ export default defineConfig({
     {
       command: "npx next dev --port 3100",
       url: WEB,
-      env: { NEXT_PUBLIC_API_URL: API, NEXT_TELEMETRY_DISABLED: "1" },
+      env: {
+        NEXT_PUBLIC_API_URL: API,
+        // Nothing listens here: the test signs in with a stored session (e2e/signIn.ts).
+        NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321",
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: "e2e",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
       reuseExistingServer: false,
       timeout: 180_000,
     },

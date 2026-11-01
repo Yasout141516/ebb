@@ -1,6 +1,15 @@
 import { expect, test } from "@playwright/test";
+import { signIn } from "./signIn";
+
+test("a signed-out visit lands on the sign-in page", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/sign-in/, { timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /Continue with Google/ })).toBeVisible();
+});
 
 test("a learner studies a typed topic, ends the session and sees their progress", async ({ page }) => {
+  await signIn(page);
+
   // Onboarding by topic.
   await page.goto("/new");
   await page.getByRole("tab", { name: "Type a topic" }).click();

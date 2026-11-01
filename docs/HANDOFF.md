@@ -24,9 +24,32 @@ Code makes every decision; the LLM only generates questions, grades short answer
 | 4. FastAPI backend + Next.js frontend from the prototype | Done, merged to `main` and pushed on 2026-10-27 (`7cd4589`); the owner's hands-on test is still to do |
 | Pre-5: shuffled options, LLM gateway + OpenRouter, Costs page, learn phase | Done, merged to `main` and pushed on 2026-10-31 (`795fd09`), after a live smoke run, `/simplify` and `/code-review` |
 | 5. Flashcards, exam mode, PDF export, resource search (FR-10–FR-13) | **Cut** by the owner on 2026-11-01: they would make the app convoluted. Lessons already search the web (Tavily) and cite only returned pages, which covers FR-12's intent |
-| 6. Auth (Supabase) and deployment (FR-14, NFR-13, NFR-14) | **Next**: secure sign-in first, then deploy |
+| 6. Auth (Supabase) and deployment (FR-14, NFR-13, NFR-14) | Part 1, sign in with Google: **built on branch `worktree-m6-sign-in`** (worktree `.claude/worktrees/m6-sign-in`), not yet merged. Part 2, hosting: **next** |
 
 ## Where things stand
+
+- **Milestone 6 part 1, sign in with Google, is built on branch `worktree-m6-sign-in`** (not merged,
+  not pushed). Spec: `docs/superpowers/specs/2026-11-01-sign-in-design.md`. What it added:
+  - the backend requires a Supabase login token on every API request (`api/auth.py`: ES256/RS256
+    through the project's JWKS, or HS256 with `SUPABASE_JWT_SECRET`; issuer and audience checked)
+    and uses its `sub` as the user id per request; a profile row is made on a first request;
+    every route with an id checks it against that user (another user's id answers 404);
+  - the website keeps a Supabase session (`frontend/lib/auth.ts`, storage key `ebb-auth`), sends
+    its token (also on event streams and the closing-tab release), has a sign-in page
+    ("Continue with Google" and "Remember me"; unticked keeps the session in `sessionStorage`,
+    per tab), `/auth/callback`, an `AuthGate` that sends signed-out visitors to sign in and back,
+    and a Sign out button in the header;
+  - the Costs page and its link are for admins only (`EBB_ADMIN_EMAILS`, verified emails);
+  - settings: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (the website bakes them in at build time, so
+    rebuild the `web` image after changing them), optional `SUPABASE_JWT_SECRET`,
+    `EBB_ADMIN_EMAILS`; README has the Supabase and Google setup steps;
+  - the CLI is unchanged: no sign-in, the dev user. The old data stays under the dev user,
+    reachable from the CLI only (start clean, owner's decision); the app's data stays in the
+    local Postgres until hosting;
+  - the browser test signs in with a stored session and a token it signs itself
+    (`frontend/e2e/signIn.ts`; the e2e server trusts the secret `e2e-secret`) and has a new
+    signed-out test. Not yet tried: a real Google sign-in against a real Supabase project, which
+    needs the owner's Supabase project and Google client.
 
 - **The pre-milestone-5 round is built** on branch `pre-m5-learn-gateway-costs` (worktree
   `.claude/worktrees/pre-m5`); its whole-branch review is done and
@@ -88,6 +111,7 @@ Code makes every decision; the LLM only generates questions, grades short answer
   fallback today and `ebb eval build` can't run. Details in `docs/superpowers/m3-followups.md`.
 
 Key documents, newest first:
+- Milestone 6 part 1 design: `docs/superpowers/specs/2026-11-01-sign-in-design.md`
 - Pre-5 design and rulings: `docs/superpowers/specs/2026-10-27-learn-phase-gateway-costs-design.md`,
   `docs/superpowers/pre-m5-rulings.md`
 - Milestone 4 rulings: `docs/superpowers/m4-rulings.md`
@@ -212,7 +236,11 @@ cd frontend; npm test; npm run typecheck; npm run lint; npm run e2e   # e2e: npx
 
 ## Next steps
 
-0. **Pre-5 branch:** the whole-branch review and merge (with the owner's OK), after the owner
+00. **Milestone 6 part 1:** the owner makes the Supabase project and Google client (README, "Set up
+   sign-in"), tries a real sign-in (Remember me ticked and unticked, Sign out, a second Google
+   account sees nothing of the first, Costs only for the admin email), then whole-branch review,
+   `/code-review`, `/simplify` and merge with the owner's OK.
+0. **Pre-5 branch (merged already):** the whole-branch review and merge (with the owner's OK), after the owner
    tries it: back up `ebb_pre005`, `docker compose up --build`, open a new concept (lesson streams,
    "Answer this for me", a chip, "I'm ready, quiz me", first question is multiple choice), then
    look at Costs. Worth a live check: that Groq returns token usage while streaming (else the
@@ -228,7 +256,7 @@ cd frontend; npm test; npm run typecheck; npm run lint; npm run e2e   # e2e: npx
      add-notes copy, the subject gauge metric, "due yesterday", R30 tide note, amber fall,
      straight apostrophes, "p. 12").
    Fix what the owner reports before starting milestone 5.
-2. **Milestone 5: flashcards, exam mode, PDF export, resource search (FR-10–FR-13).** Start with
+2. **Milestone 5 is cut** (owner, 2026-11-01); the notes below are kept only in case it returns. It was: flashcards, exam mode, PDF export, resource search (FR-10–FR-13). Start with
    `superpowers:brainstorming` (options to choose from). Inputs the brainstorm should cover:
    - the prototype's screens `04 Flashcards`, `05 Exam`, `05b Exam results` (build them like
      the prototype, as in M4) and where their entry points go back in (the workspace's hidden
@@ -255,8 +283,9 @@ cd frontend; npm test; npm run typecheck; npm run lint; npm run e2e   # e2e: npx
    worktree → final review → `/code-review` → `/simplify` → merge with the owner's OK.
 3. When Mistral's account is active: re-test it, then rebuild the eval set with Mistral as the
    writer (`cd backend; uv run ebb eval build --force`, then `eval run`) and commit the results.
-4. Milestone 6 (auth + deploy): JWT verification moved here from M4 (E9 amendment); the backend
-   host is still open (Cloud Run vs Render, see `docs/plan-reviews.md`).
+4. Milestone 6 part 2, hosting: the website, API and database online (Supabase Postgres, with
+   the app's data moved there; the backend host is still open, Cloud Run vs Render, see
+   `docs/plan-reviews.md`). Sign-in is already done in part 1.
 5. Leftovers: `docs/superpowers/m4-followups.md` (incl. what `/simplify` deferred: one failure
    mapping, a per-instance locking strategy, server-side same-driver wait, turn ids in the
    payload…), `m3-followups.md` (eval improvements, terminal polish).

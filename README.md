@@ -11,17 +11,42 @@ routing) and the LLM only generates questions, grades and teaches.
 
 ## Status
 
-Milestone 4 of 6 is built: Ebb now has a website (onboarding, the study workspace and a
+Milestone 6 part 1 is built on a branch: sign in with Google (Supabase), so each person sees only
+their own subjects. Hosting is part 2. Milestone 5 (flashcards, exam mode) was cut. Before that,
+milestone 4 of 6 was built: Ebb now has a website (onboarding, the study workspace and a
 progress dashboard) on top of a FastAPI backend, next to the terminal app. Milestone 3 added
 notes uploads with cited answers, web questions when Ebb repeats itself, grade disputes and a
 grading eval (first baseline: 70%). Since then, a pre-milestone-5 round is done: shuffled
 multiple-choice options, a role-based LLM gateway (with OpenRouter) that records tokens, time and
 estimated cost for every call, a dev-only Costs page, and a learn phase before the quiz.
-Next: flashcards and exam mode (milestone 5).
+Next: hosting.
 
 ## Run it
 
-You need Docker and a free Groq API key from https://console.groq.com.
+You need Docker, a free Groq API key from https://console.groq.com, and a free Supabase
+project with Google sign-in turned on (next section).
+
+### Set up sign-in (Supabase and Google)
+
+Ebb has no passwords of its own: Supabase handles "Continue with Google" and gives the website a
+login token, which the API checks on every request. You do this once.
+
+1. At https://supabase.com make a free project. Under Project Settings, then API, copy the
+   **Project URL** and the **anon public** key.
+2. In the Google Cloud console (https://console.cloud.google.com), under APIs & Services, then
+   Credentials, create an **OAuth client ID** of type "Web application". Under "Authorized
+   redirect URIs" add your Supabase callback, which Supabase shows you on its Google provider
+   page (it looks like `https://<project>.supabase.co/auth/v1/callback`). Copy the client ID and
+   secret.
+3. In Supabase, under Authentication, then Sign In / Providers, turn on **Google** and paste the
+   client ID and secret.
+4. In Supabase, under Authentication, then URL Configuration, set the Site URL to
+   `http://localhost:3000` and add `http://localhost:3000/auth/callback` to the Redirect URLs.
+5. Put the URL and key in `.env` as `SUPABASE_URL` and `SUPABASE_ANON_KEY`, and your own Google
+   address in `EBB_ADMIN_EMAILS` (see the settings below) if you want the Costs page.
+
+The website reads these two values when its image is built, so after changing them run
+`docker compose up --build` again; a plain `up` keeps the old values.
 
 **If you already have an Ebb database, back it up first.** The API upgrades the `ebb` database
 to the newest migration the first time it connects, so before the first `docker compose up` run
@@ -52,9 +77,18 @@ docker compose up --build         # starts Postgres, the API (port 8000) and the
 Open http://localhost:3000. The first start builds the images, which takes a few minutes.
 After pulling a new version (this one adds Python and npm packages), use `--build` again:
 plain `docker compose up` reuses the images it already has. The
-website, the API and the database are reachable from this computer only: Ebb has no sign-in yet.
+website, the API and the database are reachable from this computer only. Every page needs you to
+sign in: anyone with a Google account can, and each person starts empty and sees only their own
+subjects and progress. "Remember me" ticked keeps you signed in on that browser until you sign
+out; unticked, the session is kept per tab, so a new tab (or a closed browser) asks you to sign
+in again. There is a Sign out button in the header.
 
-The terminal app still works, next to the website and on the same data:
+**Start clean.** The data you studied before sign-in belongs to the old dev user. It stays in the
+database and stays reachable from the terminal app only; the website never shows it, and
+nothing was moved. Your Google account starts empty, like anyone else's.
+
+The terminal app still works with no sign-in, as the dev user (`EBB_DEV_USER_ID`), so it sees the
+old data, not what a signed-in person made on the website:
 
 ```bash
 docker compose run --rm ebb new "Computer Networks"
@@ -72,6 +106,14 @@ Settings in `.env`:
 - `EBB_DAILY_AI_CALLS`: the most AI calls (questions, grades, lessons) one user may make per day,
   counted in that time zone. Default 300; the website and the terminal show a clear message when
   it is reached.
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY`: your Supabase project's URL and public key (see "Set up
+  sign-in"). The API uses the URL to check login tokens against the project's published keys;
+  the website gets both when it is built. Without them, sign-in does not work.
+- `SUPABASE_JWT_SECRET` (optional): only for an older Supabase project that still signs tokens
+  with a shared secret.
+- `EBB_ADMIN_EMAILS` (optional): Google addresses, separated by commas, that may open the Costs
+  page. Only a verified address counts, and case does not matter. Everyone else is refused by the
+  API and sees no Costs link.
 - `EBB_WEB_ORIGIN`: the website's address, which the API allows; several separated by commas
   (default `http://localhost:3000,http://127.0.0.1:3000`).
 
@@ -103,12 +145,13 @@ Models are chosen per kind of work (a role) as `provider:model`, where the provi
   Groq, fallback on Mistral). They still work, as the defaults for the settings above.
 - `EBB_SHOW_COSTS` (default `true`): shows the Costs page and its header link.
 
-### The Costs page (dev only)
+### The Costs page (admins only)
 
-With `EBB_SHOW_COSTS` on, the header has a "Costs" link (marked "dev only") to a page of totals,
+With `EBB_SHOW_COSTS` on, a signed-in admin (an address in `EBB_ADMIN_EMAILS`) sees a "Costs" link
+in the header to a page of totals,
 a tokens-per-day chart, per-role and per-model health, a table of the latest calls and
-anomalies (for example a call far slower than that endpoint's usual). It will be hidden in
-milestone 6. Costs are **estimates for a paid plan**: tokens times the price per million that the
+anomalies (for example a call far slower than that endpoint's usual). It shows every user's
+calls, and the API refuses it to anyone who is not an admin. Costs are **estimates for a paid plan**: tokens times the price per million that the
 model's provider lists. Ebb uses free plans today, so what you really pay is $0; a model on a free
 plan is labelled as such. Only Groq `openai/gpt-oss-120b` has a price, read from Groq's page (its
 source and date are on the Costs page). A model with no recorded price, such as Mistral's

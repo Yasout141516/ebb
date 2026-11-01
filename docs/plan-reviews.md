@@ -318,3 +318,23 @@ The owner's later fidelity decisions (the website is built like `ebb-prototype.h
   bubbles, and citation chips use the prototype's labels ("Notes p.12", the domain) (R31, R32).
 - The website shows dates in the browser's time zone; lines the server writes use `EBB_TIMEZONE`
   (R35).
+
+## Amendments in milestone 6 (part 1)
+
+From the sign-in design (`docs/superpowers/specs/2026-11-01-sign-in-design.md`):
+
+- **Milestone 5 is cut** (owner, 2026-11-01): flashcards, exam mode, PDF export and resource
+  search would make the app convoluted. Lessons already search the web and cite only returned
+  pages. The decisions D1, D5, E2 and E7 that bound milestone 5 no longer apply.
+- **Sign-in is Google only**, through Supabase Auth: one "Continue with Google" button and a
+  "Remember me" checkbox. The prototype's email form and its Terms/Privacy footer are left out.
+  Anyone with a Google account may sign in (no invite list).
+- **E9 is done here:** the backend verifies the Supabase token on every request and takes the user
+  id from its `sub`; every store call still takes `user_id` first (E1), and every URL with an id is
+  checked against that user (404 for anyone else's).
+- **The data stays in the local Postgres until hosting.** Supabase is used for sign-in only in this
+  part; moving the data to Supabase Postgres belongs to part 2. The old dev user's data is left in
+  place, reachable from the CLI only (start clean).
+- **The Costs page is admin-only** (`EBB_ADMIN_EMAILS`, verified emails) instead of "hidden in
+  milestone 6".
+- **FR-14 / NFR-13 split:** sign-in and per-user data (part 1) first; deployment (part 2) later.
