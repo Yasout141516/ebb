@@ -8,7 +8,7 @@ import pytest
 from fastapi.routing import APIRoute
 
 from ebb.api.app import create_app
-from ebb.api.services import current_admin, current_user
+from ebb.api.services import current_admin, current_user, user_from_header_or_body
 from ebb.llm.quota import CappedTutor, UserQuotaExceeded
 from ebb.llm.request import request_scope
 from tests.api_support import USER, client, make_services, token_for
@@ -140,7 +140,12 @@ def _api_routes(routes) -> list[APIRoute]:
 def test_every_route_but_health_acts_as_the_signed_in_user():
     routes = _api_routes(create_app(make_services()).routes)
 
-    open_routes = [r.path for r in routes if not _needs(r.dependant, current_user)]
+    open_routes = [
+        r.path
+        for r in routes
+        if not _needs(r.dependant, current_user)
+        and not _needs(r.dependant, user_from_header_or_body)  # a closing tab's release
+    ]
     admin_routes = sorted(r.path for r in routes if _needs(r.dependant, current_admin))
 
     assert len(routes) > 20

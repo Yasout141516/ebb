@@ -9,6 +9,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Request
+from starlette.concurrency import run_in_threadpool
 
 from ebb.api.auth import NotSignedIn, TokenVerifier, User, verifier_from_settings
 from ebb.api.drafts import Drafts
@@ -23,6 +24,8 @@ from ebb.llm.tutor import Tutor
 from ebb.store import Store
 from ebb.study import StudySessions
 from ebb.web import WebSearch
+
+MAX_TOKEN_BYTES = 16 * 1024  # a login token is a few kilobytes at most
 
 
 @dataclass
@@ -68,11 +71,30 @@ def current_user(request: Request) -> User:
 
     A plain function, so FastAPI runs it on a worker thread: checking an ES256 token may
     fetch Supabase's signing keys."""
-    services = services_of(request)
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    return _signed_in(services_of(request), token if scheme.lower() == "bearer" else "")
+
+
+async def user_from_header_or_body(request: Request) -> User:
+    """As `current_user`, but without an Authorization header the token may be the whole
+    request body, as text/plain: a closing tab can send that without a CORS preflight, which
+    it couldn't wait for. The body is read only when there is no header."""
+    if "Authorization" in request.headers:
+        return await run_in_threadpool(current_user, request)
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_TOKEN_BYTES:
+            raise NotSignedIn("login token too long")
+    token = body.decode(errors="replace")
+    return await run_in_threadpool(_signed_in, services_of(request), token)
+
+
+def _signed_in(services: Services, token: str) -> User:
+    """The user `token` names, their profile made sure of on first sight."""
     if services.auth is None:
         raise ConfigError(services.auth_error or "Sign-in isn't set up.")
-    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-    if scheme.lower() != "bearer" or not token.strip():
+    if not token.strip():
         raise NotSignedIn("no login token")
     user = services.auth.user(token.strip())
     if user.id not in services.seen:

@@ -15,14 +15,22 @@ from typing import Annotated, Any
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.sse import EventSourceResponse, format_sse_event
+from starlette.concurrency import run_in_threadpool
 
+from ebb.api.auth import User
 from ebb.api.notices import SOMETHING_WRONG
 from ebb.api.schemas import AnswerReply, Driver, DriverId, Offer, ReplyBody, SessionOffer
-from ebb.api.services import CurrentUser, Services, owned_subject, services_of
+from ebb.api.services import (
+    CurrentUser,
+    Services,
+    owned_subject,
+    services_of,
+    user_from_header_or_body,
+)
 from ebb.api.sse import close, event_stream
 from ebb.config import ConfigError
 from ebb.db.pool import DATABASE_DOWN
@@ -93,13 +101,17 @@ def discard_session(thread_id: UUID, body: Driver, user: CurrentUser, request: R
 
 
 @router.post("/sessions/{thread_id}/release", status_code=204)
-def release_session(
-    thread_id: UUID, driver: Annotated[DriverId, Query()], user: CurrentUser, request: Request
+async def release_session(
+    thread_id: UUID,
+    driver: Annotated[DriverId, Query()],
+    user: Annotated[User, Depends(user_from_header_or_body)],
+    request: Request,
 ) -> None:
-    """A closing tab lets go of the session. The driver comes in the query: a body would
-    make the browser send a preflight first, which a page being closed can't wait for."""
+    """A closing tab lets go of the session. The driver comes in the query and the login
+    token as the text/plain body: a JSON body or an Authorization header would make the
+    browser send a preflight first, which a page being closed can't wait for."""
     services = services_of(request)
-    services.sessions.release(user.id, str(thread_id), driver)
+    await run_in_threadpool(services.sessions.release, user.id, str(thread_id), driver)
 
 
 @router.post("/sessions/{thread_id}/heartbeat", status_code=204)
