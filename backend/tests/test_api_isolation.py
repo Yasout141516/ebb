@@ -16,7 +16,6 @@ from tests.api_support import USER, client, make_services, token_for
 OTHER = UUID("00000000-0000-0000-0000-000000000002")
 NOT_FOUND = (404, {"error": "Not found."})
 DRIVER = {"driver": "tab-a"}  # the tab driving A's session
-READY = {"reply": {"ready": True}}
 
 
 def _upload(name: str) -> dict[str, Any]:
@@ -43,23 +42,36 @@ class World:
     subject: UUID
     thread: str
     draft: str
+    file: str  # the draft's one ready file
     concept: UUID  # the one with a written lesson
 
     def ids(self) -> dict[str, Any]:
-        return {"a": self.subject, "t": self.thread, "d": self.draft, "c": self.concept}
+        return {
+            "a": self.subject,
+            "t": self.thread,
+            "d": self.draft,
+            "f": self.file,
+            "c": self.concept,
+        }
 
     def snapshot(self) -> dict[str, Any]:
         """Everything A sees of their data. The session is asked about from another of A's
         tabs, so the offer shows whether tab-a still drives it."""
-        a, web = self.subject, self.mine
-        return {
-            "subjects": web.get("/subjects").json(),
-            "sources": web.get(f"/subjects/{a}/sources").json(),
-            "concepts": web.get(f"/subjects/{a}/concepts").json(),
-            "progress": web.get(f"/subjects/{a}/progress").json(),
-            "session": web.get(f"/subjects/{a}/session?driver=tab-b").json(),
-            "lesson": web.get(f"/concepts/{self.concept}/lesson").json(),
+        a = self.subject
+        paths = {
+            "subjects": "/subjects",
+            "sources": f"/subjects/{a}/sources",
+            "concepts": f"/subjects/{a}/concepts",
+            "progress": f"/subjects/{a}/progress",
+            "session": f"/subjects/{a}/session?driver=tab-b",
+            "lesson": f"/concepts/{self.concept}/lesson",
         }
+        seen = {}
+        for name, path in paths.items():
+            response = self.mine.get(path)
+            assert response.status_code == 200, (path, response.text)
+            seen[name] = response.json()
+        return seen
 
 
 def _world() -> World:
@@ -71,17 +83,14 @@ def _world() -> World:
     draft = web.post("/drafts", json={"name": "Chemistry"}).json()["id"]
     added = _events(web.post(f"/drafts/{draft}/files", files=_upload("a.txt")))
     assert added[-1][1]["status"] == "ready"
+    file = added[-1][1]["file_id"]
     events = _events(web.post(f"/subjects/{subject}/session", json=DRIVER))
     assert events[0][0] == "started" and events[-1][0] == "turn"
     concepts = web.get(f"/subjects/{subject}/concepts").json()["concepts"]
     concept = UUID(concepts[-1]["id"])  # not the one the session is on
     assert _events(web.post(f"/concepts/{concept}/learn"))[-1][0] == "learn"
     thread = events[0][1]["thread_id"]
-    return World(services, web, subject, thread, draft, concept)
-
-
-def _answer() -> dict[str, Any]:
-    return {"driver": "tab-a", "reply": {"attempt_id": str(uuid4()), "answer": "1"}}
+    return World(services, web, subject, thread, draft, file, concept)
 
 
 def _ask() -> dict[str, Any]:
@@ -98,12 +107,14 @@ ROUTES: list[tuple[str, str, Any, tuple[int, Any]]] = [
     ("GET", "/subjects/{a}/session?driver=tab-a", None, NOT_FOUND),
     ("POST", "/subjects/{a}/session", {"json": DRIVER}, NOT_FOUND),
     ("POST", "/sessions/{t}/resume", {"json": DRIVER}, NOT_FOUND),
-    ("POST", "/sessions/{t}/reply", _answer, NOT_FOUND),
+    # Quitting is a reply A's waiting lesson turn takes: a leak would end A's session.
+    ("POST", "/sessions/{t}/reply", {"json": {**DRIVER, "reply": {"quit": True}}}, NOT_FOUND),
     # Discarding a session that isn't there is already a quiet no-op, for anyone.
     ("POST", "/sessions/{t}/discard", {"json": DRIVER}, (204, None)),
     ("POST", "/sessions/{t}/heartbeat", {"json": DRIVER}, NOT_FOUND),
     ("POST", "/sessions/{t}/release?driver=tab-a", None, NOT_FOUND),
     ("POST", "/drafts/{d}/files", {"files": _upload("b.txt")}, (410, {"error": EXPIRED})),
+    ("DELETE", "/drafts/{d}/files/{f}", None, (410, {"error": EXPIRED})),
     ("POST", "/drafts/{d}/commit", None, (410, {"error": EXPIRED})),
     ("POST", "/concepts/{c}/learn", None, NOT_FOUND),
     ("POST", "/concepts/{c}/learn/reply", _ask, NOT_FOUND),
@@ -164,7 +175,7 @@ def test_release_takes_the_token_from_a_text_body():
 def test_release_reads_no_body_when_the_header_signs_it():
     world = _world()
 
-    # The header names A; a body naming someone else is not even read.
+    # The header names A and the body names B: the header wins.
     released = world.mine.post(
         f"/sessions/{world.thread}/release?driver=tab-a",
         content=token_for(OTHER),
