@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     ebb_daily_ai_calls: int = 300
     # The website's address, or several separated by commas.
     ebb_web_origin: str = "http://localhost:3000,http://127.0.0.1:3000"
+    # Sign-in: the Supabase project's address; the secret is only for older HS256 projects.
+    supabase_url: str | None = None
+    supabase_jwt_secret: str | None = None
+    # Emails (comma-separated) that are admins once their address is verified.
+    ebb_admin_emails: str = ""
 
     def role_models(self) -> dict[Role, tuple[ModelSpec, ModelSpec | None]]:
         """Each role's main model and its backup (None: no backup)."""
