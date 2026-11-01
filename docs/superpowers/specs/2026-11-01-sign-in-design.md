@@ -86,8 +86,10 @@ Everything else stays as it is: lessons, quiz, disputes, dashboard, the 300-call
   the fixed dev user today becomes per request.
 - `profiles` gets no foreign key to Supabase's `auth.users` in this part (the data isn't in
   Supabase yet); a user's row is inserted on their first request.
-- Admin matching uses the token's email, compared case-insensitively, and only when the token
-  says the email is verified.
+- Admin matching uses the token's email, compared case-insensitively, and only when the token's
+  `app_metadata` (set by Supabase, not the user) shows a Google sign-in: `provider` is `google`
+  or `providers` includes it. `user_metadata` never counts, since any signed-in user can change
+  it (final review, ruling R11).
 
 ## Left to the builder
 

@@ -1,5 +1,6 @@
 """Login-token verification: HS256 with a shared secret, ES256 through a JWKS."""
 
+import logging
 import time
 from uuid import UUID, uuid4
 
@@ -32,7 +33,7 @@ def claims(**over) -> dict:
         "iss": ISSUER,
         "exp": int(time.time()) + 3600,
         "email": "owner@mail.com",
-        "user_metadata": {"email_verified": True},
+        "app_metadata": {"provider": "google", "providers": ["google"]},
     }
     base.update(over)
     return {k: v for k, v in base.items() if v is not None}
@@ -58,14 +59,61 @@ def test_es256_token_via_jwks_gives_the_user():
     assert user == User(id=UUID(payload["sub"]), email="owner@mail.com", admin=False)
 
 
-def test_admin_needs_a_listed_verified_email():
+def test_admin_needs_a_listed_email_signed_in_with_google():
     verifier = TokenVerifier(ISSUER, secret=SECRET, admin_emails=frozenset({"owner@mail.com"}))
     assert verifier.user(hs256(claims())).admin is True
     assert verifier.user(hs256(claims(email="Owner@Mail.com"))).admin is True
-    assert verifier.user(hs256(claims(user_metadata={"email_verified": False}))).admin is False
-    assert verifier.user(hs256(claims(user_metadata={}))).admin is False
-    assert verifier.user(hs256(claims(user_metadata=None))).admin is False
+    linked = {"provider": "email", "providers": ["email", "google"]}
+    assert verifier.user(hs256(claims(app_metadata=linked))).admin is True
     assert verifier.user(hs256(claims(email="other@mail.com"))).admin is False
+
+
+@pytest.mark.parametrize(
+    "app_metadata",
+    [
+        {"provider": "email", "providers": ["email"]},
+        {"provider": "email"},
+        {},
+        None,
+        "google",
+        {"provider": "github", "providers": "google"},
+    ],
+)
+def test_admin_is_refused_without_a_google_sign_in(app_metadata):
+    verifier = TokenVerifier(ISSUER, secret=SECRET, admin_emails=frozenset({"owner@mail.com"}))
+    assert verifier.user(hs256(claims(app_metadata=app_metadata))).admin is False
+
+
+def test_user_metadata_cannot_make_an_admin():
+    """Any signed-in user can set their own user_metadata, so it never counts."""
+    verifier = TokenVerifier(ISSUER, secret=SECRET, admin_emails=frozenset({"owner@mail.com"}))
+    token = hs256(
+        claims(app_metadata={"provider": "email"}, user_metadata={"email_verified": True})
+    )
+    assert verifier.user(token).admin is False
+
+
+def test_a_token_issued_by_a_clock_slightly_ahead_is_accepted():
+    payload = claims(iat=int(time.time()) + 30)
+    user = TokenVerifier(ISSUER, secret=SECRET).user(hs256(payload))
+    assert user.id == UUID(payload["sub"])
+
+
+def test_a_refused_token_is_logged_with_why_but_not_the_token(caplog):
+    token = hs256(claims(exp=int(time.time()) - 3600))
+    with caplog.at_level(logging.WARNING, logger="ebb.api.auth"), pytest.raises(NotSignedIn):
+        TokenVerifier(ISSUER, secret=SECRET).user(token)
+    [warning] = caplog.records
+    assert warning.levelno == logging.WARNING
+    assert "ExpiredSignatureError" in warning.getMessage()
+    assert token not in warning.getMessage()
+
+
+def test_an_unexpected_algorithm_is_logged(caplog):
+    with caplog.at_level(logging.WARNING, logger="ebb.api.auth"), pytest.raises(NotSignedIn):
+        TokenVerifier(ISSUER, jwks=StubJWKS()).user(hs256(claims()))
+    [warning] = caplog.records
+    assert "HS256" in warning.getMessage()
 
 
 def _unsigned(payload: dict) -> str:
@@ -75,7 +123,7 @@ def _unsigned(payload: dict) -> str:
 @pytest.mark.parametrize(
     "token",
     [
-        hs256(claims(exp=int(time.time()) - 10)),
+        hs256(claims(exp=int(time.time()) - 3600)),
         hs256(claims(), secret="another-secret-another-secret-123"),
         hs256(claims(aud="anon")),
         hs256(claims(iss="https://evil.example/auth/v1")),
@@ -85,7 +133,7 @@ def _unsigned(payload: dict) -> str:
         "garbage",
     ],
     ids=[
-        "expired",
+        "expired-an-hour-ago",
         "wrong-secret",
         "wrong-aud",
         "wrong-iss",
@@ -119,3 +167,11 @@ def test_verifier_from_settings_needs_the_supabase_url():
     )
     assert verifier.user(hs256(claims())).admin is True
     assert verifier.issuer == ISSUER
+
+
+def test_verifier_from_settings_names_itself_to_the_key_server():
+    verifier = verifier_from_settings(
+        Settings(_env_file=None, supabase_url="https://proj.supabase.co")
+    )
+    assert verifier._jwks is not None
+    assert verifier._jwks.headers == {"User-Agent": "ebb"}

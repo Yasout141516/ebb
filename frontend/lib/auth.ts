@@ -57,10 +57,22 @@ export function supabase(): SupabaseClient {
   return client;
 }
 
-/** `next` if it is a path on this site; anything else (another site, a bare "//") becomes "/". */
+/**
+ * `next` if it is a path on this site; anything else becomes "/". It is resolved the way the
+ * browser would, so tricks like "/\t/evil.example" (browsers drop tabs and newlines, leaving
+ * "//evil.example") cannot lead to another site.
+ */
 export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
-  return next;
+  if (!next || !next.startsWith("/")) return "/";
+  // Rendered on the server there is no location; any fixed origin gives the same answer.
+  const origin = typeof location === "undefined" ? "http://ebb.invalid" : location.origin;
+  try {
+    const url = new URL(next, origin);
+    if (url.origin === origin) return url.pathname + url.search + url.hash;
+  } catch {
+    // not a URL at all
+  }
+  return "/";
 }
 
 /** Remember the choice, rebuild the client for the right storage, and go to Google. */

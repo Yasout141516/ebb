@@ -59,7 +59,7 @@ class Settings(BaseSettings):
     # Sign-in: the Supabase project's address; the secret is only for older HS256 projects.
     supabase_url: str | None = None
     supabase_jwt_secret: str | None = None
-    # Emails (comma-separated) that are admins once their address is verified.
+    # Emails (comma-separated) that are admins when signed in with Google.
     ebb_admin_emails: str = ""
 
     def role_models(self) -> dict[Role, tuple[ModelSpec, ModelSpec | None]]:

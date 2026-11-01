@@ -117,8 +117,9 @@ Settings in `.env`:
 - `SUPABASE_JWT_SECRET` (optional): only for an older Supabase project that still signs tokens
   with a shared secret.
 - `EBB_ADMIN_EMAILS` (optional): Google addresses, separated by commas, that may open the Costs
-  page. Only a verified address counts, and case does not matter. Everyone else is refused by the
-  API and sees no Costs link.
+  page. An address counts only when that person signed in with Google (Supabase records how,
+  and a user cannot change it), and case does not matter. Everyone else is refused by the API
+  and sees no Costs link.
 - `EBB_WEB_ORIGIN`: the website's address, which the API allows; several separated by commas
   (default `http://localhost:3000,http://127.0.0.1:3000`).
 

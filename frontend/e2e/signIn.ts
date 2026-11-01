@@ -24,7 +24,8 @@ function mintToken(exp: number): string {
     role: "authenticated",
     iat: exp - 86400,
     exp,
-    user_metadata: { email_verified: true },
+    // Set by Supabase, not the user: what makes the e2e learner an admin.
+    app_metadata: { provider: "google", providers: ["google"] },
   });
   const sig = createHmac("sha256", SECRET).update(`${head}.${body}`).digest();
   return `${head}.${body}.${b64(sig)}`;

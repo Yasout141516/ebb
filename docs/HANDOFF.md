@@ -39,7 +39,8 @@ Code makes every decision; the LLM only generates questions, grades short answer
     ("Continue with Google" and "Remember me"; unticked keeps the session in `sessionStorage`,
     per tab), `/auth/callback`, an `AuthGate` that sends signed-out visitors to sign in and back,
     and a Sign out button in the header;
-  - the Costs page and its link are for admins only (`EBB_ADMIN_EMAILS`, verified emails);
+  - the Costs page and its link are for admins only (`EBB_ADMIN_EMAILS`, signed in with
+    Google);
   - settings: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (the website bakes them in at build time, so
     rebuild the `web` image after changing them), optional `SUPABASE_JWT_SECRET`,
     `EBB_ADMIN_EMAILS`; README has the Supabase and Google setup steps;

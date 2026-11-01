@@ -6,7 +6,23 @@ describe("safeNext", () => {
     expect(safeNext("/study/1?x=2")).toBe("/study/1?x=2");
   });
 
-  it.each(["//evil.example", "/\\evil.example", "https://evil.example", "", null, undefined])(
+  it("keeps the hash and drops nothing else", () => {
+    expect(safeNext("/progress/1?tab=a#top")).toBe("/progress/1?tab=a#top");
+  });
+
+  it.each([
+    "//evil.example",
+    "/\\evil.example",
+    "https://evil.example",
+    // Browsers drop tabs and newlines from a URL, so these become //evil.example.
+    "/\t/evil.example",
+    "/\n/evil.example",
+    "/\r\n/evil.example",
+    "evil",
+    "",
+    null,
+    undefined,
+  ])(
     "sends %j to the home page",
     (next) => {
       expect(safeNext(next)).toBe("/");

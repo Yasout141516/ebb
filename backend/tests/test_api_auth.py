@@ -56,13 +56,13 @@ def test_me_says_who_sees_costs():
 
     admin = client(services, email="admin@example.com").get("/me")
     learner = client(services).get("/me")
-    unverified = client(services, token=token_for(USER, "admin@example.com", verified=False)).get(
+    by_email = client(services, token=token_for(USER, "admin@example.com", provider="email")).get(
         "/me"
     )
 
     assert admin.json() == {"email": "admin@example.com", "costs": True}
     assert learner.json() == {"email": "learner@example.com", "costs": False}
-    assert unverified.json() == {"email": "admin@example.com", "costs": False}
+    assert by_email.json() == {"email": "admin@example.com", "costs": False}
     assert client(services, token=None).get("/me").status_code == 401
 
 

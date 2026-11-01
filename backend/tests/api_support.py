@@ -30,15 +30,16 @@ ISSUER = "http://localhost:54321/auth/v1"
 _THEIRS = "<a token for the client's user>"  # client()'s default: sign in as `user_id`
 
 
-def token_for(user_id: UUID, email: str = "learner@example.com", verified: bool = True) -> str:
-    """A login token for `user_id`, as Supabase Auth would sign it (valid for an hour)."""
+def token_for(user_id: UUID, email: str = "learner@example.com", provider: str = "google") -> str:
+    """A login token for `user_id`, as Supabase Auth would sign it after a sign-in with
+    `provider` (valid for an hour)."""
     claims = {
         "sub": str(user_id),
         "aud": "authenticated",
         "iss": ISSUER,
         "exp": int(time.time()) + 3600,
         "email": email,
-        "user_metadata": {"email_verified": verified},
+        "app_metadata": {"provider": provider, "providers": [provider]},
     }
     return jwt.encode(claims, TEST_SECRET, algorithm="HS256")
 
