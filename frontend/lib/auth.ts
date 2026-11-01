@@ -13,11 +13,13 @@ export function remembered(): boolean {
 }
 
 /**
- * Why sign-in can't work in this build, or null. Without the Supabase URL baked in, creating
- * the client would throw on every page; callers show this instead of calling supabase().
+ * Why sign-in can't work in this build, or null. Without the Supabase URL and key baked in,
+ * creating the client would throw on every page; callers show this instead of calling supabase().
  */
 export function signInSetupError(): string | null {
-  return process.env.NEXT_PUBLIC_SUPABASE_URL ? null : "Sign-in isn't set up: SUPABASE_URL is not set.";
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL) return "Sign-in isn't set up: SUPABASE_URL is not set.";
+  if (!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return "Sign-in isn't set up: SUPABASE_ANON_KEY is not set.";
+  return null;
 }
 
 let client: SupabaseClient | null = null;

@@ -9,8 +9,15 @@ describe("signInSetupError", () => {
     expect(signInSetupError()).toBe("Sign-in isn't set up: SUPABASE_URL is not set.");
   });
 
-  it("is null when the URL is there", () => {
+  it("says so when the key is missing", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proj.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    expect(signInSetupError()).toBe("Sign-in isn't set up: SUPABASE_ANON_KEY is not set.");
+  });
+
+  it("is null when both are there", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proj.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
     expect(signInSetupError()).toBeNull();
   });
 });
