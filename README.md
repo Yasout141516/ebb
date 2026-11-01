@@ -47,6 +47,9 @@ login token, which the API checks on every request. You do this once.
    client ID and secret.
 4. In Supabase, under Authentication, then URL Configuration, set the Site URL to
    `http://localhost:3000` and add `http://localhost:3000/auth/callback` to the Redirect URLs.
+   Leave email confirmation and secure email change on (Authentication, then Sign In /
+   Providers, then Email): they are on by default, and they stop anyone from claiming an
+   address that isn't theirs.
 5. Put the URL and key in `.env` as `SUPABASE_URL` and `SUPABASE_ANON_KEY`, and your own Google
    address in `EBB_ADMIN_EMAILS` (see the settings below) if you want the Costs page.
 
@@ -79,7 +82,9 @@ cp .env.example .env              # then put your key in GROQ_API_KEY
 docker compose up --build         # starts Postgres, the API (port 8000) and the website
 ```
 
-Open http://localhost:3000. The first start builds the images, which takes a few minutes.
+Open http://localhost:3000 (not http://127.0.0.1:3000: Supabase sends you back to the Site URL,
+`localhost`, and the browser keeps each address's sign-in apart, so starting at 127.0.0.1 makes
+the sign-in fail). The first start builds the images, which takes a few minutes.
 After pulling a new version (this one adds Python and npm packages), use `--build` again:
 plain `docker compose up` reuses the images it already has. The
 website, the API and the database are reachable from this computer only. Every page needs you to

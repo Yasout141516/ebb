@@ -39,7 +39,7 @@ services:
   api:
     build: ./backend
     command: ["serve"]
-    # Every port is published on this PC only: there is no sign-in yet (milestone 6).
+    # Every port is published on this PC only, until Ebb is hosted.
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
