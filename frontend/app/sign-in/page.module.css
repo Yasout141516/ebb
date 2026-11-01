@@ -1,6 +1,130 @@
-/* tpl-Main's sign-in card, without the "or" divider, email form and Terms line. */
-.page {
+/* tpl-Main: the pitch panel on the left, the sign-in card on the right; they stack when narrow.
+   Left out: the "or" divider, the email form and the Terms line. */
+.root {
   min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.panel {
+  flex: 1 1 520px;
+  min-width: 0;
+  background: var(--surface-2);
+  padding: 48px clamp(24px, 6vw, 88px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 48px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.markOutline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.markFill {
+  fill: var(--accent);
+}
+
+.name {
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.pitch {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 560px;
+}
+
+.headline {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: clamp(40px, 4.4vw, 60px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.pitchLine {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chart {
+  width: 100%;
+  max-width: 480px;
+}
+
+.axis {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.decay {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+}
+
+.review {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.dot {
+  fill: var(--accent);
+}
+
+.tick {
+  font: 500 11px var(--sans);
+  fill: var(--ink-3);
+}
+
+.tickNote {
+  font: 400 11px var(--sans);
+  fill: var(--ink-3);
+}
+
+.tickAccent {
+  font: 500 11px var(--sans);
+  fill: var(--accent-ink);
+}
+
+.foot {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.page {
+  flex: 999 1 480px;
+  min-width: 0;
   padding: 32px clamp(24px, 5vw, 64px) 48px;
   display: flex;
   flex-direction: column;

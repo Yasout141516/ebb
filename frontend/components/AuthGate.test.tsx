@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { supabase } from "@/lib/auth";
+import { isLeaving, supabase } from "@/lib/auth";
 import AuthGate from "./AuthGate";
 
 let path = "/study/1";
@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace }),
   usePathname: () => path,
 }));
-vi.mock("@/lib/auth", () => ({ supabase: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ supabase: vi.fn(), isLeaving: vi.fn() }));
 
 let listener: (event: string) => void = () => {};
 function session(has: boolean) {
@@ -28,6 +28,25 @@ describe("AuthGate", () => {
   beforeEach(() => {
     path = "/study/1";
     vi.clearAllMocks();
+    vi.mocked(isLeaving).mockReturnValue(false);
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("keeps the query string in next", async () => {
+    window.history.replaceState(null, "", "/study/1?tab=2");
+    session(false);
+    render(<AuthGate>private</AuthGate>);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/sign-in?next=%2Fstudy%2F1%3Ftab%3D2"));
+  });
+
+  it("leaves the redirect to sessionEnded or signOut while the page is leaving", async () => {
+    session(true);
+    render(<AuthGate>private</AuthGate>);
+    await screen.findByText("private");
+    vi.mocked(isLeaving).mockReturnValue(true);
+    listener("SIGNED_OUT");
+    await waitFor(() => expect(screen.queryByText("private")).not.toBeInTheDocument());
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("sends a signed-out visitor to sign-in and shows nothing", async () => {

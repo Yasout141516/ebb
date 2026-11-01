@@ -83,7 +83,16 @@ export async function accessToken(): Promise<string | null> {
   return token;
 }
 
+// Set once the page is on its way to sign-in, so nothing else redirects it somewhere else.
+let leaving = false;
+
+/** Whether signOut or sessionEnded has started taking the page to sign-in. */
+export function isLeaving(): boolean {
+  return leaving;
+}
+
 export async function signOut(): Promise<void> {
+  leaving = true;
   await supabase()
     .auth.signOut({ scope: "local" })
     .catch(() => {
@@ -95,8 +104,6 @@ export async function signOut(): Promise<void> {
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   location.assign("/sign-in");
 }
-
-let leaving = false;
 
 /**
  * The session is gone: forget it, then go to sign-in and back here. Does nothing on the

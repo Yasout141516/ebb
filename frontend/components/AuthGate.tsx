@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/auth";
+import { isLeaving, supabase } from "@/lib/auth";
 
 /** The pages that must render without a session: the sign-in screen and the OAuth return. */
 const isPublic = (path: string) => path === "/sign-in" || path.startsWith("/auth/");
@@ -21,7 +21,11 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (open) return;
     let alive = true;
-    const toSignIn = () => router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
+    const toSignIn = () => {
+      // signOut and sessionEnded are already taking the page to sign-in, with their own address.
+      if (isLeaving()) return;
+      router.replace(`/sign-in?next=${encodeURIComponent(pathname + window.location.search)}`);
+    };
     const auth = supabase().auth;
     auth.getSession().then(
       ({ data }) => {

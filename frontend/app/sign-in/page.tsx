@@ -43,7 +43,51 @@ function SignIn() {
       : null;
 
   return (
-    <main className={styles.page}>
+    <div className={styles.root}>
+      <section className={styles.panel}>
+        <div className={styles.brand}>
+          <svg width="18" height="26" viewBox="0 0 18 26" aria-hidden="true">
+            <rect x="1" y="1" width="16" height="24" rx="5" className={styles.markOutline} />
+            <rect x="3.5" y="11" width="11" height="11.5" rx="2.5" className={styles.markFill} />
+          </svg>
+          <span className={styles.name}>Ebb</span>
+        </div>
+        <div className={styles.pitch}>
+          <h1 className={styles.headline}>Learn against the forgetting curve.</h1>
+          <p className={styles.pitchLine}>
+            Ebb quizzes you, grades your answers against your own notes, and brings each idea back just before it
+            slips away.
+          </p>
+          <figure className={styles.figure}>
+            <svg
+              viewBox="0 0 480 200"
+              width="100%"
+              role="img"
+              aria-label="Memory strength over two weeks: without review it decays steadily; with reviews on days 1, 3 and 7 it climbs back each time and decays more slowly."
+              className={styles.chart}
+            >
+              <line x1="20" y1="180" x2="470" y2="180" className={styles.axis} />
+              <path d="M20 26 C 70 110, 150 160, 470 172" className={styles.decay} />
+              <path
+                d="M20 26 C 40 66, 60 80, 82 88 L82 30 C 112 66, 142 78, 172 82 L172 28 C 220 54, 262 66, 302 70 L302 26 C 362 44, 412 52, 470 56"
+                className={styles.review}
+              />
+              <circle cx="82" cy="30" r="4" className={styles.dot} />
+              <circle cx="172" cy="28" r="4" className={styles.dot} />
+              <circle cx="302" cy="26" r="4" className={styles.dot} />
+              <text x="82" y="196" textAnchor="middle" className={styles.tick}>Day 1</text>
+              <text x="172" y="196" textAnchor="middle" className={styles.tick}>Day 3</text>
+              <text x="302" y="196" textAnchor="middle" className={styles.tick}>Day 7</text>
+              <text x="470" y="164" textAnchor="end" className={styles.tickNote}>without review</text>
+              <text x="470" y="46" textAnchor="end" className={styles.tickAccent}>with Ebb</text>
+            </svg>
+          </figure>
+        </div>
+        <p className={styles.foot}>
+          Built for students who would rather remember it in May than cram it in April.
+        </p>
+      </section>
+      <main className={styles.page}>
       <div className={styles.top}>
         <ThemeToggle />
       </div>
@@ -71,7 +115,8 @@ function SignIn() {
           </label>
         </div>
       </div>
-    </main>
+      </main>
+    </div>
   );
 }
 

@@ -38,6 +38,15 @@ describe("sign-in page", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
+  it("shows the pitch panel with the forgetting-curve figure", async () => {
+    render(<SignIn />);
+    expect(await screen.findByRole("heading", { name: "Learn against the forgetting curve." })).toBeInTheDocument();
+    expect(screen.getByText(/grades your answers against your own notes/)).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Memory strength over two weeks/ })).toBeInTheDocument();
+    expect(screen.getByText("Day 7")).toBeInTheDocument();
+    expect(screen.getByText(/remember it in May than cram it in April/)).toBeInTheDocument();
+  });
+
   it("signs in remembering, with next from the address", async () => {
     query = "next=%2Fstudy%2F1";
     render(<SignIn />);

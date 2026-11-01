@@ -103,6 +103,26 @@ describe("sessionEnded", () => {
   });
 });
 
+describe("isLeaving", () => {
+  it("is false until sessionEnded or signOut starts, and not set on the sign-in pages", async () => {
+    const { isLeaving, sessionEnded, signOut } = await import("./auth");
+    expect(isLeaving()).toBe(false);
+    vi.stubGlobal("location", { origin: "http://localhost:3000", assign, pathname: "/sign-in", search: "" });
+    sessionEnded();
+    expect(isLeaving()).toBe(false);
+    const signing = signOut();
+    expect(isLeaving()).toBe(true); // already set while signOut's request is in flight
+    await signing;
+  });
+
+  it("is true once sessionEnded redirects", async () => {
+    const { isLeaving, sessionEnded } = await import("./auth");
+    vi.stubGlobal("location", { origin: "http://localhost:3000", assign, pathname: "/study/1", search: "" });
+    sessionEnded();
+    expect(isLeaving()).toBe(true);
+  });
+});
+
 describe("signOut", () => {
   it("clears both storages and goes to sign-in", async () => {
     const { signOut, currentToken, supabase, STORAGE_KEY } = await import("./auth");
