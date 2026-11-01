@@ -38,21 +38,26 @@ def _record(services, *calls):
         services.store.record_llm_call(c.user_id, c)
 
 
+def admin(services):
+    """A client signed in as USER, an admin: the Costs page is theirs to see."""
+    return client(services, email="admin@example.com")
+
+
 def test_costs_404_when_hidden():
     services = make_services()
     services.settings.ebb_show_costs = False
-    web = client(services)
+    web = admin(services)
     for path in ("/costs/summary", "/costs/calls", "/costs/prices"):
         response = web.get(path)
         assert response.status_code == 404
         assert response.json() == {"error": "Not found."}
 
 
-def test_health_reports_costs_flag():
+def test_me_reports_costs_flag_for_the_admin():
     services = make_services()
-    assert client(services).get("/health").json()["costs"] is True
+    assert admin(services).get("/me").json()["costs"] is True
     services.settings.ebb_show_costs = False
-    assert client(services).get("/health").json()["costs"] is False
+    assert admin(services).get("/me").json()["costs"] is False
 
 
 def test_summary_filters_by_endpoint_and_model():
@@ -65,7 +70,7 @@ def test_summary_filters_by_endpoint_and_model():
         _call(NOW - 3 * hour, endpoint="grade", model="other-model", cost_usd=None),
         _call(NOW - 4 * hour, endpoint="grade", user_id=OTHER),
     )
-    web = client(services)
+    web = admin(services)
 
     everything = web.get("/costs/summary").json()
     assert everything["summary"]["calls"] == 4
@@ -91,14 +96,14 @@ def test_summary_cost_is_unknown_when_no_tokens_were_reported():
         services,
         _call(NOW - timedelta(hours=1), input_tokens=None, output_tokens=None, cost_usd=None),
     )
-    body = client(services).get("/costs/summary").json()
+    body = admin(services).get("/costs/summary").json()
     assert body["summary"]["cost_usd"] is None  # not "0"
     assert body["summary"]["unreported_calls"] == 1
     assert body["by_endpoint"][0]["cost_usd"] is None
 
 
 def test_summary_shape_and_configured_roles_without_calls():
-    body = client(make_services()).get("/costs/summary").json()
+    body = admin(make_services()).get("/costs/summary").json()
     assert set(body) == {
         "summary",
         "by_feature",
@@ -132,7 +137,7 @@ def test_summary_range_and_validation():
         _call(NOW - timedelta(days=3)),
         _call(NOW - timedelta(days=20)),
     )
-    web = client(services)
+    web = admin(services)
     assert web.get("/costs/summary?range=24h").json()["summary"]["calls"] == 1
     assert web.get("/costs/summary").json()["summary"]["calls"] == 2  # 7d by default
     assert web.get("/costs/summary?range=30d").json()["summary"]["calls"] == 3
@@ -150,7 +155,7 @@ def test_summary_per_day_failures_and_dates():
         cost_usd=None,
     )
     _record(services, _call(NOW - timedelta(hours=1)), failed)
-    body = client(services).get("/costs/summary").json()
+    body = admin(services).get("/costs/summary").json()
     assert body["per_day"] == [
         {"day": "2026-10-23", "input_tokens": 100, "output_tokens": 100, "tokens": 200, "calls": 2}
     ]
@@ -167,7 +172,7 @@ def test_calls_newest_first_with_anomaly_message():
     spike = _call(NOW - timedelta(hours=1), output_tokens=1000)
     latest = _call(NOW - timedelta(minutes=10), request_id=uuid4())
     _record(services, *usual, spike, latest)
-    web = client(services)
+    web = admin(services)
 
     rows = web.get("/costs/calls?limit=3").json()
     assert [r["id"] for r in rows] == [str(latest.id), str(spike.id), str(usual[-1].id)]
@@ -193,14 +198,14 @@ def test_anomaly_baseline_reaches_back_before_the_range():
     old = [_call(NOW - timedelta(days=10, hours=i)) for i in range(12)]
     spike = _call(NOW - timedelta(hours=1), output_tokens=1000)
     _record(services, *old, spike)
-    body = client(services).get("/costs/summary?range=24h").json()
+    body = admin(services).get("/costs/summary?range=24h").json()
     assert [a["call_id"] for a in body["anomalies"]] == [str(spike.call_id)]
     assert body["anomalies"][0]["kind"] == "tokens"
     assert body["anomalies"][0]["day"] is None
 
 
 def test_prices_lists_known_models_with_exact_decimals():
-    rows = client(make_services()).get("/costs/prices").json()
+    rows = admin(make_services()).get("/costs/prices").json()
     row = next(r for r in rows if r["model"] == "openai/gpt-oss-120b")
     assert row["provider"] == "groq"
     assert row["input_per_m"] == "0.15"
@@ -217,7 +222,7 @@ def test_summary_daily_calls_is_today_for_the_profile_user_whatever_the_filters(
         services.store.take_ai_call(USER, NOW.date(), 300)
     services.store.take_ai_call(USER, NOW.date() - timedelta(days=1), 300)  # yesterday: not counted
     services.store.take_ai_call(OTHER, NOW.date(), 300)  # another user: not counted
-    web = client(services)
+    web = admin(services)
 
     assert web.get("/costs/summary").json()["daily_calls"] == {"used": 3, "limit": 300}
     narrowed = web.get(f"/costs/summary?tenant={OTHER}&endpoint=grade&range=24h").json()

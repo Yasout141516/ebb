@@ -13,7 +13,7 @@ from ebb.api.app import create_app
 from ebb.api.drafts import DRAFT_TTL, Drafts
 from ebb.db.pool import DATABASE_DOWN
 from ebb.units import format_megabytes
-from tests.api_support import NOW, USER, client, make_services
+from tests.api_support import NOW, USER, client, make_services, token_for
 from tests.fakes import FakeTutor, new_document
 
 OTHER = UUID("00000000-0000-0000-0000-000000000002")
@@ -248,6 +248,7 @@ def _post_raw(app, path: str, query: bytes, length: int) -> tuple[list[dict], in
             (b"host", b"testserver"),
             (b"content-type", b"multipart/form-data; boundary=edge"),
             (b"content-length", str(length).encode()),
+            (b"authorization", f"Bearer {token_for(USER)}".encode()),
         ],
         "client": ("127.0.0.1", 50000),
         "server": ("testserver", 80),

@@ -14,7 +14,11 @@ class Health(BaseModel):
     database: str
     tutor: str
     timezone: str
-    costs: bool  # the dev Costs page is on (EBB_SHOW_COSTS)
+
+
+class Me(BaseModel):
+    email: str | None
+    costs: bool  # the Costs page is theirs to see: an admin, and EBB_SHOW_COSTS is on
 
 
 class SubjectSummary(BaseModel):

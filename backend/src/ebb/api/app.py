@@ -11,8 +11,8 @@ from ebb.api.routes_notes import router as notes_router
 from ebb.api.routes_progress import router as progress_router
 from ebb.api.routes_study import router as study_router
 from ebb.api.routes_subjects import router as subjects_router
-from ebb.api.schemas import Health
-from ebb.api.services import Services, build_services
+from ebb.api.schemas import Health, Me
+from ebb.api.services import CurrentUser, Services, build_services
 from ebb.config import Settings
 from ebb.db.pool import DATABASE_DOWN
 
@@ -45,8 +45,12 @@ def create_app(services: Services) -> FastAPI:
             database=database,
             tutor=services.config_error or "ok",
             timezone=services.timezone_error or "ok",
-            costs=services.settings.ebb_show_costs,
         )
+
+    @app.get("/me")
+    def me(user: CurrentUser) -> Me:
+        """Who is signed in, and whether the Costs page is theirs to see."""
+        return Me(email=user.email, costs=user.admin and services.settings.ebb_show_costs)
 
     return app
 

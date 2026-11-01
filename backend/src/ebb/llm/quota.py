@@ -2,7 +2,6 @@
 
 from collections.abc import Callable, Sequence
 from datetime import datetime
-from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from ebb.domain import (
@@ -16,6 +15,7 @@ from ebb.domain import (
     Regrade,
     Source,
 )
+from ebb.llm import request
 from ebb.llm.schemas import ConceptDraft, EvalCaseDraft, NoteConcept
 from ebb.llm.tutor import Generated, Tutor, TutorUnavailable
 from ebb.store import Store
@@ -30,27 +30,30 @@ class UserQuotaExceeded(TutorUnavailable):
 class CappedTutor:
     """A Tutor that takes one call from the user's daily allowance before every method,
     and raises UserQuotaExceeded, without asking `inner`, once it is spent. Each retry the
-    graph makes (citation retries included) is a call of its own."""
+    graph makes (citation retries included) is a call of its own. The user is the one the
+    current request scope names (`ebb.llm.request`); a call outside any scope is a bug and
+    raises RuntimeError."""
 
     def __init__(
         self,
         inner: Tutor,
         store: Store,
-        user_id: UUID,
         limit: int,
         tz: ZoneInfo,
         now: Callable[[], datetime],
     ) -> None:
         self.inner = inner
         self.store = store
-        self.user_id = user_id
         self.limit = limit
         self.tz = tz
         self.now = now
 
     def _take(self) -> None:
+        user_id = request.current()[1]
+        if user_id is None:
+            raise RuntimeError("an AI call outside any request scope: whose allowance is it?")
         day = self.now().astimezone(self.tz).date()
-        if not self.store.take_ai_call(self.user_id, day, self.limit):
+        if not self.store.take_ai_call(user_id, day, self.limit):
             raise UserQuotaExceeded()
 
     def extract_concepts(self, topic: str) -> Generated[list[ConceptDraft]]:

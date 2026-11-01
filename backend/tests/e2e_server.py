@@ -14,6 +14,7 @@ import uvicorn
 from langgraph.checkpoint.memory import InMemorySaver
 
 from ebb.api.app import create_app
+from ebb.api.auth import verifier_from_settings
 from ebb.domain import LlmCall
 from ebb.graph.build import build_graph
 from ebb.learn.graph import build_learn_graph
@@ -101,8 +102,15 @@ def main() -> None:
     learn = LearnSessions(
         base.store, build_learn_graph(tutor, base.store, saver, now=lambda: NOW), saver
     )
-    services = replace(base, tutor=tutor, sessions=sessions, learn=learn)
-    services.settings.ebb_web_origin = WEB_ORIGIN
+    settings = base.settings
+    settings.ebb_web_origin = WEB_ORIGIN
+    # The browser test signs its own login tokens with this secret; its learner is an admin,
+    # so the Costs page shows.
+    settings.supabase_url = "http://localhost:54321"
+    settings.supabase_jwt_secret = "e2e-secret"
+    settings.ebb_admin_emails = "learner@example.com"
+    auth = verifier_from_settings(settings)
+    services = replace(base, tutor=tutor, sessions=sessions, learn=learn, auth=auth)
     uvicorn.run(create_app(services), host="127.0.0.1", port=PORT, log_level="warning")
 
 

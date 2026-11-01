@@ -19,7 +19,7 @@ from ebb.api.schemas import (
     StagedConcept,
     Streak,
 )
-from ebb.api.services import owned_subject, services_of
+from ebb.api.services import CurrentUser, owned_subject, services_of
 from ebb.domain import Concept
 from ebb.mastery import MAX_STAGE
 from ebb.progress import AnswerPoint
@@ -105,14 +105,13 @@ def build_progress(
 
 
 @router.get("/subjects/{subject_id}/progress")
-def subject_progress(subject_id: UUID, request: Request) -> Progress:
+def subject_progress(subject_id: UUID, user: CurrentUser, request: Request) -> Progress:
     services = services_of(request)
-    owned_subject(services, subject_id)
-    user = services.user_id
+    owned_subject(services, user.id, subject_id)
     return build_progress(
-        services.store.list_concepts(user, subject_id),
-        services.store.subject_answers(user, subject_id),
-        services.store.answer_times(user),
+        services.store.list_concepts(user.id, subject_id),
+        services.store.subject_answers(user.id, subject_id),
+        services.store.answer_times(user.id),
         services.now(),
         services.tz,
     )

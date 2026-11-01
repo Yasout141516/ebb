@@ -22,7 +22,7 @@ from fastapi.sse import EventSourceResponse, format_sse_event
 
 from ebb.api.notices import SOMETHING_WRONG
 from ebb.api.schemas import AnswerReply, Driver, DriverId, Offer, ReplyBody, SessionOffer
-from ebb.api.services import Services, owned_subject, services_of
+from ebb.api.services import CurrentUser, Services, owned_subject, services_of
 from ebb.api.sse import close, event_stream
 from ebb.config import ConfigError
 from ebb.db.pool import DATABASE_DOWN
@@ -39,76 +39,82 @@ type Sse = tuple[str, dict[str, Any]]  # an event's name and data
 
 @router.get("/subjects/{subject_id}/session")
 def session_offer(
-    subject_id: UUID, driver: Annotated[DriverId, Query()], request: Request
+    subject_id: UUID, driver: Annotated[DriverId, Query()], user: CurrentUser, request: Request
 ) -> SessionOffer:
     """The subject's session to resume, if it has one."""
     services = services_of(request)
-    owned_subject(services, subject_id)
-    services.sessions.housekeeping(services.user_id)
-    offer = services.sessions.offer(services.user_id, subject_id, driver)
+    owned_subject(services, user.id, subject_id)
+    services.sessions.housekeeping(user.id)
+    offer = services.sessions.offer(user.id, subject_id, driver)
     return SessionOffer(offer=None if offer is None else Offer(**asdict(offer)))
 
 
 @router.post("/subjects/{subject_id}/session")
-def start_session(subject_id: UUID, body: Driver, request: Request) -> EventSourceResponse:
+def start_session(
+    subject_id: UUID, body: Driver, user: CurrentUser, request: Request
+) -> EventSourceResponse:
     services = services_of(request)
-    services.sessions.housekeeping(services.user_id)
+    services.sessions.housekeeping(user.id)
     thread_id, greeting, events = services.sessions.start(
-        services.user_id, subject_id, body.driver, learn_first=True
+        user.id, subject_id, body.driver, learn_first=True
     )
     started = ("started", {"thread_id": thread_id, "greeting": greeting})
-    return _respond(services, events, started)
+    return _respond(services, user.id, events, started)
 
 
 @router.post("/sessions/{thread_id}/resume")
-def resume_session(thread_id: UUID, body: Driver, request: Request) -> EventSourceResponse:
+def resume_session(
+    thread_id: UUID, body: Driver, user: CurrentUser, request: Request
+) -> EventSourceResponse:
     """The waiting question, or the step a closed tab cut off finished first."""
     services = services_of(request)
-    events = services.sessions.resume(services.user_id, str(thread_id), body.driver)
-    return _respond(services, events)
+    events = services.sessions.resume(user.id, str(thread_id), body.driver)
+    return _respond(services, user.id, events)
 
 
 @router.post("/sessions/{thread_id}/reply")
-def reply(thread_id: UUID, body: ReplyBody, request: Request) -> EventSourceResponse:
+def reply(
+    thread_id: UUID, body: ReplyBody, user: CurrentUser, request: Request
+) -> EventSourceResponse:
     """A reply already applied (the same attempt or dispute id) gets the current turn back."""
     services = services_of(request)
     sent = body.reply.model_dump(mode="json")
     if isinstance(body.reply, AnswerReply):
-        _check_choice(services, str(thread_id), sent)
-    events = services.sessions.reply(services.user_id, str(thread_id), body.driver, sent)
-    return _respond(services, events)
+        _check_choice(services, user.id, str(thread_id), sent)
+    events = services.sessions.reply(user.id, str(thread_id), body.driver, sent)
+    return _respond(services, user.id, events)
 
 
 @router.post("/sessions/{thread_id}/discard", status_code=204)
-def discard_session(thread_id: UUID, body: Driver, request: Request) -> None:
+def discard_session(thread_id: UUID, body: Driver, user: CurrentUser, request: Request) -> None:
     """Start fresh: the session ends, unless another tab or terminal is driving it."""
     services = services_of(request)
-    services.sessions.discard(services.user_id, str(thread_id), body.driver)
+    services.sessions.discard(user.id, str(thread_id), body.driver)
 
 
 @router.post("/sessions/{thread_id}/release", status_code=204)
 def release_session(
-    thread_id: UUID, driver: Annotated[DriverId, Query()], request: Request
+    thread_id: UUID, driver: Annotated[DriverId, Query()], user: CurrentUser, request: Request
 ) -> None:
     """A closing tab lets go of the session. The driver comes in the query: a body would
     make the browser send a preflight first, which a page being closed can't wait for."""
     services = services_of(request)
-    services.sessions.release(services.user_id, str(thread_id), driver)
+    services.sessions.release(user.id, str(thread_id), driver)
 
 
 @router.post("/sessions/{thread_id}/heartbeat", status_code=204)
-def heartbeat(thread_id: UUID, body: Driver, request: Request) -> None:
+def heartbeat(thread_id: UUID, body: Driver, user: CurrentUser, request: Request) -> None:
     """Keep this tab's hold on the session while its question waits."""
     services = services_of(request)
-    if not services.sessions.heartbeat(services.user_id, str(thread_id), body.driver):
+    if not services.sessions.heartbeat(user.id, str(thread_id), body.driver):
         raise SessionBusy(str(thread_id))
 
 
-def _check_choice(services: Services, thread_id: str, reply: dict[str, Any]) -> None:
+def _check_choice(services: Services, user_id: UUID, thread_id: str, reply: dict[str, Any]) -> None:
     """A multiple-choice answer must pick one of the waiting question's options, and no
     answer fits a lesson turn. An answer already applied isn't checked against the question
     after it: it gets that turn back."""
-    pending = services.sessions.pending(services.user_id, thread_id, reply)
+    pending = services.sessions.pending(user_id, thread_id, reply)
     answer = reply["answer"]
     if pending is not None and pending.get("kind") == "learn":
         raise RequestValidationError(
@@ -132,11 +138,16 @@ def _check_choice(services: Services, thread_id: str, reply: dict[str, Any]) -> 
         raise RequestValidationError([error])
 
 
-def _respond(services: Services, events: Iterator[Event], *before: Sse) -> EventSourceResponse:
+def _respond(
+    services: Services, user_id: UUID, events: Iterator[Event], *before: Sse
+) -> EventSourceResponse:
     """The run's events as SSE, after `before`. A session driven elsewhere or not found
     answers as plain JSON before any stream opens."""
     return respond(
-        events, lambda event: _sse(services, event), (SessionBusy, SessionNotFound), *before
+        events,
+        lambda event: _sse(services, user_id, event),
+        (SessionBusy, SessionNotFound),
+        *before,
     )
 
 
@@ -190,14 +201,14 @@ def failure(error: Exception) -> Sse:
             return "error", {"notice": SOMETHING_WRONG}
 
 
-def _sse(services: Services, event: Event) -> Sse:
+def _sse(services: Services, user_id: UUID, event: Event) -> Sse:
     match event:
         case Step(label):
             return "step", {"label": label}
         case Pending(payload):
             return "turn", {"payload": payload}
         case Finished():
-            concepts = services.store.list_concepts(services.user_id, event.subject_id)
+            concepts = services.store.list_concepts(user_id, event.subject_id)
             return "finished", {
                 "results": event.results,
                 "final": event.final,

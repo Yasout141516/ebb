@@ -17,7 +17,7 @@ from starlette.datastructures import UploadFile
 from ebb import notes
 from ebb.api.drafts import Event, Say, refused, run_detached, tutor_refusal
 from ebb.api.schemas import CommittedDraft, CreatedDraft, NewDraft
-from ebb.api.services import Services, owned_subject, services_of
+from ebb.api.services import CurrentUser, Services, owned_subject, services_of
 from ebb.api.sse import event_stream
 from ebb.config import ConfigError
 from ebb.domain import NewDocument, Subject
@@ -86,15 +86,15 @@ async def _upload(request: Request, name: str | None) -> tuple[str, bytes] | Eve
 
 
 @router.post("/drafts", status_code=201)
-def create_draft(body: NewDraft, request: Request) -> CreatedDraft:
+def create_draft(body: NewDraft, user: CurrentUser, request: Request) -> CreatedDraft:
     services = services_of(request)
-    name = ensure_name_free(services.store, services.user_id, body.name)
-    return CreatedDraft(id=services.drafts.create(name, services.user_id))
+    name = ensure_name_free(services.store, user.id, body.name)
+    return CreatedDraft(id=services.drafts.create(name, user.id))
 
 
 @router.post("/drafts/{draft_id}/files")
 async def add_draft_file(
-    draft_id: str, request: Request, name: str | None = None
+    draft_id: str, user: CurrentUser, request: Request, name: str | None = None
 ) -> EventSourceResponse:
     """Multipart field `file`."""
     services = services_of(request)
@@ -103,45 +103,47 @@ async def add_draft_file(
     if isinstance(upload, EventSourceResponse):
         return upload
     filename, data = upload
-    return _stream(services.drafts.add_file(draft_id, filename, data, services.user_id))
+    return _stream(services.drafts.add_file(draft_id, filename, data, user.id))
 
 
 @router.delete("/drafts/{draft_id}/files/{file_id}", status_code=204)
-def remove_draft_file(draft_id: str, file_id: str, request: Request) -> None:
+def remove_draft_file(draft_id: str, file_id: str, user: CurrentUser, request: Request) -> None:
     services = services_of(request)
-    services.drafts.remove_file(draft_id, file_id, services.user_id)
+    services.drafts.remove_file(draft_id, file_id, user.id)
 
 
 @router.post("/drafts/{draft_id}/commit", status_code=201)
-def commit_draft(draft_id: str, request: Request) -> CommittedDraft:
+def commit_draft(draft_id: str, user: CurrentUser, request: Request) -> CommittedDraft:
     services = services_of(request)
-    subject_id = services.drafts.commit(draft_id, services.store, services.user_id)
+    subject_id = services.drafts.commit(draft_id, services.store, user.id)
     return CommittedDraft(subject_id=subject_id)
 
 
 @router.post("/subjects/{subject_id}/sources")
 async def add_source(
-    subject_id: UUID, request: Request, name: str | None = None
+    subject_id: UUID, user: CurrentUser, request: Request, name: str | None = None
 ) -> EventSourceResponse:
     """Multipart field `file`."""
     services = services_of(request)
-    subject = await run_in_threadpool(owned_subject, services, subject_id)
+    subject = await run_in_threadpool(owned_subject, services, user.id, subject_id)
     services.require_tutor()
     upload = await _upload(request, name)
     if isinstance(upload, EventSourceResponse):
         return upload
     filename, data = upload
-    return _stream(run_detached(lambda say: _save_source(services, subject, filename, data, say)))
+    return _stream(
+        run_detached(lambda say: _save_source(services, user.id, subject, filename, data, say))
+    )
 
 
 def _save_source(
-    services: Services, subject: Subject, filename: str, data: bytes, say: Say
+    services: Services, user_id: UUID, subject: Subject, filename: str, data: bytes, say: Say
 ) -> None:
     """What `ebb add` does: check, find the concepts, save the file with them."""
     say(READING)
     try:
         document = notes.prepare_bytes(filename, data)
-        ensure_room(services.store, services.user_id, subject, document)
+        ensure_room(services.store, user_id, subject, document)
     except notes.NotesError as error:
         say(refused(str(error)))
         return
@@ -150,9 +152,7 @@ def _save_source(
         return
     say({"status": "finding"})
     try:
-        report = add_notes(
-            services.require_tutor(), services.store, services.user_id, subject, document
-        )
+        report = add_notes(services.require_tutor(), services.store, user_id, subject, document)
     except DocumentRefused as error:  # another upload got there first
         say(refused(room_copy(error, subject.name, filename)))
         return

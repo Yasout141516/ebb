@@ -29,7 +29,7 @@ from ebb.llm.quota import CappedTutor, UserQuotaExceeded
 from ebb.llm.tutor import EXHAUSTED_NOTICE, AllProvidersExhausted, Tutor
 from ebb.study import BUSY, Step, StudySessions
 from ebb.ui import next_review_line
-from tests.api_support import NOW, USER, client, make_services
+from tests.api_support import NOW, USER, client, make_services, token_for
 from tests.fakes import FakeTutor, MemoryStore, learn
 from tests.fakes import make_subject as new_subject
 
@@ -170,6 +170,7 @@ def _post_scope(path: str, data: bytes, spec_version: str = "2.3") -> dict[str, 
             (b"host", b"testserver"),
             (b"content-type", b"application/json"),
             (b"content-length", str(len(data)).encode()),
+            (b"authorization", f"Bearer {token_for(USER)}".encode()),
         ],
         "client": ("127.0.0.1", 50000),
         "server": ("testserver", 80),
@@ -455,7 +456,7 @@ def test_the_daily_cap_reaches_the_stream_as_notices():
     """A refused generation ends the session with the notice; a refused grade comes back
     on the same question with it."""
     services = make_services()
-    capped = CappedTutor(FakeTutor(), services.store, USER, 0, ZoneInfo("UTC"), lambda: NOW)
+    capped = CappedTutor(FakeTutor(), services.store, 0, ZoneInfo("UTC"), lambda: NOW)
     services = _with(services, capped)
     first_subject = make_subject(services.store, USER, concepts=2)
     web = client(services)
@@ -567,7 +568,7 @@ def test_another_users_subject_and_session_are_404():
     subject_id = make_subject(services.store, USER, concepts=2)
     thread_id, events = _start(client(services), subject_id)
     services.store.ensure_profile(OTHER)
-    other = client(replace(services, user_id=OTHER))
+    other = client(services, user_id=OTHER)
     driver = {"driver": "tab-a"}
 
     responses = [
@@ -639,7 +640,7 @@ def test_release_frees_the_tabs_lease_and_is_404_when_not_open():
     web = client(services)
     thread_id, _ = _start(web, subject_id, driver="tab-a")
     services.store.ensure_profile(OTHER)
-    other = client(replace(services, user_id=OTHER))
+    other = client(services, user_id=OTHER)
 
     # As a closing tab sends it: a plain POST, so the browser needs no preflight.
     released = web.post(f"/sessions/{thread_id}/release?driver=tab-a")

@@ -140,7 +140,7 @@ def test_progress_chart_now_point_matches_concepts_route():
 def test_progress_of_another_users_subject_is_not_found():
     services = make_services()
     other = services.store.create_subject(USER, "Mine", [])
-    response = client(replace(services, user_id=uuid4())).get(f"/subjects/{other}/progress")
+    response = client(services, user_id=uuid4()).get(f"/subjects/{other}/progress")
     assert response.status_code == 404
 
 

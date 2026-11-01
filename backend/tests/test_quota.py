@@ -8,6 +8,7 @@ import pytest
 
 from ebb.domain import Concept
 from ebb.llm.quota import CappedTutor, UserQuotaExceeded
+from ebb.llm.request import request_scope
 from ebb.llm.tutor import TutorUnavailable
 from tests.fakes import FakeTutor, MemoryStore
 from tests.test_graph import QUOTE, notes_subject, run
@@ -17,8 +18,15 @@ USER = uuid4()
 TODAY = (USER, NOW.date())
 
 
+@pytest.fixture(autouse=True)
+def _as_user():
+    """Each test is one of USER's requests: the cap counts against the request's user."""
+    with request_scope(USER):
+        yield
+
+
 def capped(inner, store, limit):
-    return CappedTutor(inner, store, USER, limit, ZoneInfo("UTC"), lambda: NOW)
+    return CappedTutor(inner, store, limit, ZoneInfo("UTC"), lambda: NOW)
 
 
 def test_the_quota_error_is_a_tutor_unavailable_with_the_daily_notice():

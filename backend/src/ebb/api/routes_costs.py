@@ -1,4 +1,5 @@
-"""The dev Costs page's numbers. Every route is a 404 while EBB_SHOW_COSTS is off."""
+"""The Costs page's numbers, for admins only. Every route is a 404 for anyone else, and
+for everyone while EBB_SHOW_COSTS is off."""
 
 from collections.abc import Sequence
 from dataclasses import asdict
@@ -9,6 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 
 from ebb import costs
+from ebb.api.auth import User
 from ebb.api.schemas import (
     CostAnomaly,
     CostBreakdown,
@@ -21,7 +23,7 @@ from ebb.api.schemas import (
     DailyCalls,
     ModelRef,
 )
-from ebb.api.services import Services, services_of
+from ebb.api.services import Services, current_admin, services_of
 from ebb.domain import LlmCall
 from ebb.llm.prices import PRICES
 
@@ -38,6 +40,7 @@ def _shown(request: Request) -> Services:
 
 router = APIRouter(prefix="/costs")
 Shown = Annotated[Services, Depends(_shown)]
+Admin = Annotated[User, Depends(current_admin)]
 
 
 class Filters:
@@ -59,11 +62,11 @@ class Filters:
 Filtered = Annotated[Filters, Depends()]
 
 
-def _records(services: Services, f: Filters) -> tuple[list[LlmCall], list[LlmCall]]:
+def _records(services: Services, admin: User, f: Filters) -> tuple[list[LlmCall], list[LlmCall]]:
     """(the range's attempts, the 30 days before them), both narrowed by the filters."""
     until = services.now()
     since = until - RANGES[f.range]
-    user = f.tenant or services.user_id
+    user = f.tenant or admin.id
     everyone = f.tenant is None
 
     def narrowed(rows: Sequence[LlmCall]) -> list[LlmCall]:
@@ -91,8 +94,8 @@ def _row(call: LlmCall, anomaly: str | None = None) -> CostCall:
 
 
 @router.get("/summary")
-def cost_summary(services: Shown, f: Filtered) -> CostSummaryPage:
-    calls, history = _records(services, f)
+def cost_summary(services: Shown, admin: Admin, f: Filtered) -> CostSummaryPage:
+    calls, history = _records(services, admin, f)
     roles = {
         role: [(m.provider, m.model) for m in chain if m is not None]
         for role, chain in services.settings.role_models().items()
@@ -121,7 +124,7 @@ def cost_summary(services: Shown, f: Filtered) -> CostSummaryPage:
         ],
         failures=[_row(c) for c in costs.failures(calls)],
         daily_calls=DailyCalls(
-            used=services.store.ai_calls_used(services.user_id, _today(services)),
+            used=services.store.ai_calls_used(admin.id, _today(services)),
             limit=services.settings.ebb_daily_ai_calls,
         ),
     )
@@ -129,9 +132,9 @@ def cost_summary(services: Shown, f: Filtered) -> CostSummaryPage:
 
 @router.get("/calls")
 def cost_calls(
-    services: Shown, f: Filtered, limit: Annotated[int, Query(ge=1, le=500)] = 50
+    services: Shown, admin: Admin, f: Filtered, limit: Annotated[int, Query(ge=1, le=500)] = 50
 ) -> list[CostCall]:
-    calls, history = _records(services, f)
+    calls, history = _records(services, admin, f)
     first: dict[UUID, str] = {}  # call_id -> the message of its first anomaly
     for a in costs.anomalies(calls, history, services.tz, _today(services)):
         if a.call_id is not None:
@@ -141,7 +144,7 @@ def cost_calls(
 
 
 @router.get("/prices")
-def cost_prices(services: Shown) -> list[CostPrice]:
+def cost_prices(services: Shown, admin: Admin) -> list[CostPrice]:
     return [
         CostPrice(provider=provider, model=model, **asdict(price))
         for (provider, model), price in PRICES.items()

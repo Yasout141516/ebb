@@ -16,7 +16,7 @@ from fastapi.sse import EventSourceResponse
 
 from ebb.api.routes_study import Sse, respond
 from ebb.api.schemas import LearnReplyBody, LessonPage
-from ebb.api.services import services_of
+from ebb.api.services import CurrentUser, services_of
 from ebb.learn.graph import exchange_to_dict, lesson_to_dict
 from ebb.learn.service import Discard, Learned, LearnEvent, LearnTurn, TextDelta
 from ebb.study import SessionBusy, Step
@@ -25,32 +25,34 @@ router = APIRouter()
 
 
 @router.post("/concepts/{concept_id}/learn")
-def start_learn(concept_id: UUID, request: Request) -> EventSourceResponse:
+def start_learn(concept_id: UUID, user: CurrentUser, request: Request) -> EventSourceResponse:
     """The lesson: written now, or the kept one. Learned at once if the concept is."""
     services = services_of(request)
-    return _respond(services.learn.start(services.user_id, concept_id))
+    return _respond(services.learn.start(user.id, concept_id))
 
 
 @router.post("/concepts/{concept_id}/learn/reply")
-def reply_learn(concept_id: UUID, body: LearnReplyBody, request: Request) -> EventSourceResponse:
+def reply_learn(
+    concept_id: UUID, body: LearnReplyBody, user: CurrentUser, request: Request
+) -> EventSourceResponse:
     """A question about the lesson ({ask, kind, ask_id}) or {ready: true}. A question
     already answered gets the current turn back."""
     services = services_of(request)
     sent = body.reply.model_dump(mode="json")
-    return _respond(services.learn.reply(services.user_id, concept_id, sent))
+    return _respond(services.learn.reply(user.id, concept_id, sent))
 
 
 @router.get("/concepts/{concept_id}/lesson")
-def get_lesson(concept_id: UUID, request: Request) -> LessonPage:
+def get_lesson(concept_id: UUID, user: CurrentUser, request: Request) -> LessonPage:
     """The kept lesson and its exchanges. Reads the store only: never writes a lesson."""
     services = services_of(request)
-    lesson = services.store.get_lesson(services.user_id, concept_id)
+    lesson = services.store.get_lesson(user.id, concept_id)
     if lesson is None:
         raise LookupError(f"concept {concept_id} has no lesson")
-    exchanges = services.store.exchanges(services.user_id, concept_id)
-    concept = services.store.get_concept(services.user_id, concept_id)
+    exchanges = services.store.exchanges(user.id, concept_id)
+    concept = services.store.get_concept(user.id, concept_id)
     has_notes = concept is not None and (
-        services.store.count_documents(services.user_id, concept.subject_id) > 0
+        services.store.count_documents(user.id, concept.subject_id) > 0
     )
     return LessonPage(
         lesson=lesson_to_dict(lesson),

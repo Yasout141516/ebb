@@ -2,14 +2,15 @@
 
 import atexit
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import Request
+from fastapi import Depends, Request
 
+from ebb.api.auth import NotSignedIn, TokenVerifier, User, verifier_from_settings
 from ebb.api.drafts import Drafts
 from ebb.clock import utc_now
 from ebb.config import ConfigError, Settings, resolve_timezone
@@ -29,7 +30,9 @@ class Services:
     """One instance serves every request. `sessions` is shared by many drivers, so
     the API never calls its `hold`. `tutor` is None when it could not be configured;
     `config_error` then says why. `timezone_error` says why EBB_TIMEZONE was not used
-    (`tz` is then UTC)."""
+    (`tz` is then UTC). `auth` checks login tokens; it is None when sign-in isn't set up,
+    and `auth_error` then says why. `seen` holds the users whose profile this process has
+    already made sure of."""
 
     settings: Settings
     store: Store
@@ -39,10 +42,12 @@ class Services:
     sessions: StudySessions
     learn: LearnSessions
     drafts: Drafts
-    user_id: UUID
+    auth: TokenVerifier | None
+    auth_error: str | None
     tz: ZoneInfo
     now: Callable[[], datetime]
     timezone_error: str | None = None
+    seen: set[UUID] = field(default_factory=set)
 
     def require_tutor(self) -> Tutor:
         """The tutor; raises ConfigError, saying why, when it isn't configured."""
@@ -56,9 +61,41 @@ def services_of(request: Request) -> Services:
     return services
 
 
-def owned_subject(services: Services, subject_id: UUID) -> Subject:
+def current_user(request: Request) -> User:
+    """The user the request's login token names. Raises NotSignedIn (a 401) without a
+    valid `Authorization: Bearer` token, and ConfigError (a 503) when sign-in isn't set up.
+    A user's first request in this process makes sure they have a profile.
+
+    A plain function, so FastAPI runs it on a worker thread: checking an ES256 token may
+    fetch Supabase's signing keys."""
+    services = services_of(request)
+    if services.auth is None:
+        raise ConfigError(services.auth_error or "Sign-in isn't set up.")
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise NotSignedIn("no login token")
+    user = services.auth.user(token.strip())
+    if user.id not in services.seen:
+        services.store.ensure_profile(user.id)
+        services.store.set_timezone(user.id, services.tz.key)
+        services.seen.add(user.id)
+    return user
+
+
+CurrentUser = Annotated[User, Depends(current_user)]
+
+
+def current_admin(user: CurrentUser) -> User:
+    """The signed-in user when they are an admin; anyone else gets a 404 (LookupError), as
+    if the page weren't there."""
+    if not user.admin:
+        raise LookupError("admins only")
+    return user
+
+
+def owned_subject(services: Services, user_id: UUID, subject_id: UUID) -> Subject:
     """The user's subject; raises LookupError (a 404) for anyone else's or none."""
-    subject = services.store.get_subject(services.user_id, subject_id)
+    subject = services.store.get_subject(user_id, subject_id)
     if subject is None:
         raise LookupError(f"subject {subject_id} not found")
     return subject
@@ -91,22 +128,27 @@ def build_services(settings: Settings) -> Services:
     with pool.connection() as conn:
         migrate(conn)
     store = PgStore(pool)
-    user_id = settings.ebb_dev_user_id
-    store.ensure_profile(user_id)
     timezone_error: str | None = None
     try:
         tz = resolve_timezone(settings.ebb_timezone)
     except ConfigError as error:  # shown on /health; the API still starts
         tz, timezone_error = ZoneInfo("UTC"), str(error)
-    store.set_timezone(user_id, tz.key)
+    auth: TokenVerifier | None
+    auth_error: str | None = None
+    try:
+        auth = verifier_from_settings(settings)
+    except ConfigError as error:  # every route but /health says why; the API still starts
+        auth, auth_error = None, str(error)
 
     tutor: Tutor | None
     config_error: str | None = None
     try:
+        # Every call runs in a request scope (CappedTutor refuses any other), and the scope
+        # names the user it is recorded under: the recorder's own user is never used.
+        recorder = StoreRecorder(store, settings.ebb_dev_user_id)
         tutor = CappedTutor(
-            LangChainTutor.from_settings(settings, recorder=StoreRecorder(store, user_id)),
+            LangChainTutor.from_settings(settings, recorder=recorder),
             store,
-            user_id,
             settings.ebb_daily_ai_calls,
             tz,
             utc_now,
@@ -128,7 +170,8 @@ def build_services(settings: Settings) -> Services:
         sessions=sessions,
         learn=learn,
         drafts=Drafts(lambda: services.require_tutor(), utc_now),
-        user_id=user_id,
+        auth=auth,
+        auth_error=auth_error,
         tz=tz,
         now=utc_now,
         timezone_error=timezone_error,

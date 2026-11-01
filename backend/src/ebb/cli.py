@@ -122,7 +122,6 @@ def _capped(tutor: Tutor, settings: Settings, store: PgStore) -> Tutor:
     return CappedTutor(
         tutor,
         store,
-        settings.ebb_dev_user_id,
         settings.ebb_daily_ai_calls,
         _timezone(settings),
         utc_now,

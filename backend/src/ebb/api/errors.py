@@ -3,6 +3,7 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from ebb.api.auth import NotSignedIn
 from ebb.api.drafts import EXPIRED, DraftExpired, EmptyDraft
 from ebb.config import ConfigError
 from ebb.learn.service import LearnNotStarted
@@ -17,6 +18,10 @@ def _reply(status: int, body: dict[str, str]) -> JSONResponse:
 
 def install_error_handlers(app: FastAPI) -> None:
     # Request validation already answers 422 through FastAPI's own handler.
+    @app.exception_handler(NotSignedIn)
+    async def not_signed_in(request: Request, error: NotSignedIn) -> JSONResponse:
+        return _reply(401, {"error": "Sign in to continue."})
+
     @app.exception_handler(TutorUnavailable)
     async def tutor_unavailable(request: Request, error: TutorUnavailable) -> JSONResponse:
         return _reply(503, {"notice": error.notice})
