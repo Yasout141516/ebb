@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getJson } from "@/lib/api";
-import type { Health } from "@/lib/types";
+import { signOut } from "@/lib/auth";
+import type { Me } from "@/lib/types";
 import styles from "./Header.module.css";
 
 type Theme = "light" | "dark";
@@ -61,14 +62,14 @@ export function ThemeToggle({ plain = false }: { plain?: boolean }) {
   );
 }
 
-/** Whether /health says the dev Costs page is on; false until it says so, and if it can't be reached. */
+/** Whether /me says this user may see the Costs page; false until it says so, and if it can't be reached. */
 function useCostsOn(enabled: boolean): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    getJson<Health>("/health", controller.signal)
-      .then((health) => setOn(health.costs === true))
+    getJson<Me>("/me", controller.signal)
+      .then((me) => setOn(me.costs === true))
       .catch(() => {
         // unreachable or aborted: the link stays hidden
       });
@@ -133,6 +134,9 @@ export default function Header({ backup = false, minimal = false }: { backup?: b
           </span>
         )}
         <ThemeToggle />
+        <button type="button" onClick={() => void signOut()} className={`${styles.signOut} hov`}>
+          Sign out
+        </button>
       </div>
     </header>
   );

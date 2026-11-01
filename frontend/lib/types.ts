@@ -1,6 +1,9 @@
 // Mirrors backend/src/ebb/api/schemas.py and the routes. Datetimes arrive as ISO strings.
 
-export type Health = { database: string; tutor: string; timezone: string; costs: boolean };
+export type Health = { database: string; tutor: string; timezone: string };
+
+/** GET /me: who is signed in, and whether they may see the Costs page. */
+export type Me = { email: string | null; costs: boolean };
 
 export type SubjectSummary = {
   id: string;
