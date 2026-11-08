@@ -23,8 +23,8 @@ def enable_row_security(conn: Connection) -> None:
     On Supabase, the public anon key (in every visitor's browser) can query `public` tables
     through the Data API unless RLS stops it. Ebb's backend connects as the tables' owner,
     which RLS does not apply to, so the backend is unaffected (decision E1: the backend
-    filters by user; RLS is the backstop). Run after LangGraph's setup, so its tables are
-    covered too."""
+    filters by user; RLS is the backstop). `migrate` runs it, and so does the checkpointer's
+    setup, after LangGraph has made its own tables."""
     conn.execute(
         """
         do $$
@@ -70,4 +70,6 @@ def migrate(conn: Connection, until: str | None = None) -> list[str]:
             conn.execute(script.read_text(encoding="utf-8"), prepare=False)
             conn.execute("insert into schema_migrations (version) values (%s)", (script.name,))
             applied.append(script.name)
+        # A migration's new table is closed at once, whichever process ran it.
+        enable_row_security(conn)
     return applied

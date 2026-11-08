@@ -28,6 +28,8 @@ services:
         required: false
     environment:
       DATABASE_URL: postgresql://ebb:ebb@db:5432/ebb
+    # The image's default is the API (for Render); this service is the terminal app.
+    command: ["--help"]
     # tini as PID 1: a closed terminal or `docker stop` then reaches ebb with the default
     # signal actions, as natively, so the session stays resumable.
     init: true
@@ -38,7 +40,8 @@ services:
 
   api:
     build: ./backend
-    command: ["serve"]
+    # The port is fixed here, as published below: a PORT in .env (Render's setting) can't move it.
+    command: ["serve", "--port", "8000"]
     # Every port is published on this PC only, until Ebb is hosted.
     ports:
       - "127.0.0.1:8000:8000"

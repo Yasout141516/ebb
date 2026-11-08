@@ -8,12 +8,15 @@ services:
     plan: free
     # Next to the Supabase project (Singapore): one study turn makes many database queries.
     region: singapore
-    rootDir: backend
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
+    # Both from the repo root; the image runs `ebb serve` on Render's PORT by default.
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
     healthCheckPath: /health
     autoDeploy: true
     envVars:
+      # Where "today" and the daily AI-call cap turn over, and the dates the server writes.
+      - key: EBB_TIMEZONE
+        value: Asia/Dhaka
       # Supabase → Connect → Session pooler (port 5432), with the database password filled in.
       # Not the transaction pooler (6543): LangGraph's checkpointer needs prepared statements.
       - key: DATABASE_URL

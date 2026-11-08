@@ -3,7 +3,13 @@ import { accessToken, currentToken, sessionEnded } from "./auth";
 import { SOMETHING_WRONG } from "./notices";
 import { CUT_OFF, parseSse, type SseEvent } from "./sse";
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+/** The API's address as set at build time: a pasted trailing "/" is dropped (paths start with
+ * one), and an empty value counts as unset. */
+export function apiBase(value: string | undefined): string {
+  return value?.trim().replace(/\/+$/, "") || "http://localhost:8000";
+}
+
+export const API_URL = apiBase(process.env.NEXT_PUBLIC_API_URL);
 
 export const SESSION_ENDED = "Your session ended. Sign in again.";
 

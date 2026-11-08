@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { API_URL, ApiError, SESSION_ENDED, del, getJson, messageOf, postJson, postOnLeave, uploadFile } from "./api";
+import { API_URL, ApiError, SESSION_ENDED, apiBase, del, getJson, messageOf, postJson, postOnLeave, uploadFile } from "./api";
 import { accessToken, sessionEnded } from "./auth";
 import type { SseEvent } from "./sse";
 import { CUT_OFF } from "./sse";
@@ -198,5 +198,18 @@ describe("messageOf", () => {
     expect(messageOf(new ApiError(409, "That name is taken."))).toBe("That name is taken.");
     expect(messageOf(new TypeError("Failed to fetch"))).toBe("Can't reach the API.");
     expect(messageOf(new Error("boom"))).toBe("Something went wrong — try again.");
+  });
+});
+
+describe("apiBase", () => {
+  it("drops a pasted trailing slash", () => {
+    expect(apiBase("https://ebb-api.onrender.com/")).toBe("https://ebb-api.onrender.com");
+    expect(apiBase(" https://ebb-api.onrender.com// ")).toBe("https://ebb-api.onrender.com");
+  });
+
+  it("falls back to the local API when unset or empty", () => {
+    expect(apiBase(undefined)).toBe("http://localhost:8000");
+    expect(apiBase("")).toBe("http://localhost:8000");
+    expect(apiBase("  ")).toBe("http://localhost:8000");
   });
 });

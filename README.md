@@ -277,13 +277,14 @@ Supabase project.
    so the public anon key can read nothing even with the Data API on.) The API creates its
    tables on its first start; the database starts empty.
 2. **API (Render).** At https://render.com, choose New, then **Blueprint**, and pick this repo.
-   Render reads `render.yaml` (free plan, Singapore, next to Supabase) and asks for each secret:
+   Render reads `render.yaml` (free plan, Singapore, next to Supabase, `EBB_TIMEZONE` set to
+   `Asia/Dhaka`; change it there) and asks for each secret:
    `DATABASE_URL` (step 1), `GROQ_API_KEY`, `TAVILY_API_KEY`, `SUPABASE_URL`,
    `EBB_ADMIN_EMAILS`, and the optional `MISTRAL_API_KEY` and `OPENROUTER_API_KEY`. For
    `EBB_WEB_ORIGIN` put `http://localhost:3000` for now; step 4 sets the real one. When the deploy
    is live, open `https://<service>.onrender.com/health`: every line should say `ok`. Optional
-   settings from the list above (`EBB_TIMEZONE`, `EBB_DAILY_AI_CALLS`, models) go under the
-   service's Environment. On the free plan the API sleeps after 15 minutes without visitors, and
+   settings from the list above (`EBB_DAILY_AI_CALLS`, models) go under the service's
+   Environment. On the free plan the API sleeps after 15 minutes without visitors, and
    the next visit waits 30–60 seconds while it wakes.
 3. **Website (Vercel).** At https://vercel.com, choose Add New, then Project, import this repo,
    and set **Root Directory** to `frontend`. Under Environment Variables add
