@@ -6,8 +6,9 @@ import { isLeaving, signInSetupError, supabase } from "@/lib/auth";
 import styles from "./AuthGate.module.css";
 import ErrorCard from "./ErrorCard";
 
-/** The pages that must render without a session: the sign-in screen and the OAuth return. */
-const isPublic = (path: string) => path === "/sign-in" || path.startsWith("/auth/");
+/** The pages that must render without a session: the sign-in screen, the OAuth return, and
+ * the privacy page (Google's consent screen links to it). */
+const isPublic = (path: string) => path === "/sign-in" || path === "/privacy" || path.startsWith("/auth/");
 
 /**
  * Every other page needs a session. Until the stored session has been read it renders

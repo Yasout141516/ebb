@@ -51,6 +51,15 @@ describe("AuthGate", () => {
     expect(screen.getByText("public")).toBeInTheDocument();
   });
 
+  it("shows the privacy page to a signed-out visitor, without sending them to sign in", () => {
+    path = "/privacy";
+    session(false);
+    render(<AuthGate>public</AuthGate>);
+    expect(screen.getByText("public")).toBeInTheDocument();
+    expect(supabase).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("keeps the query string in next", async () => {
     window.history.replaceState(null, "", "/study/1?tab=2");
     session(false);

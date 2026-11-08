@@ -12,7 +12,7 @@ routing) and the LLM only generates questions, grades and teaches.
 ## Status
 
 Sign in with Google (Supabase, milestone 6 part 1) is built, so each person sees only their own
-subjects. Hosting is part 2. Milestone 5 (flashcards, exam mode) was cut. Before that,
+subjects. Hosting is part 2: Ebb is ready to deploy (see "Deploy" below). Milestone 5 (flashcards, exam mode) was cut. Before that,
 milestone 4 of 6 was built: Ebb now has a website (onboarding, the study workspace and a
 progress dashboard) on top of a FastAPI backend, next to the terminal app. Milestone 3 added
 notes uploads with cited answers, web questions when Ebb repeats itself, grade disputes and a
@@ -259,6 +259,54 @@ To see a web question, answer every question of a concept, then study that conce
 a later session with `TAVILY_API_KEY` set: when the newly written questions repeat ones you
 already answered, Ebb searches and swaps them out. It depends on what the model writes, so it
 is not guaranteed on the first try.
+
+## Deploy (Supabase, Render, Vercel)
+
+Online, Ebb is three free services: **Supabase** keeps the database and runs sign-in,
+**Render** runs the API (this repo's `backend/` Docker image, described in `render.yaml`), and
+**Vercel** serves the website (`frontend/`). The browser talks to the API directly. Do the steps
+in this order; sign-in must already work locally ("Set up sign-in" above), with the same
+Supabase project.
+
+1. **Database (Supabase).** In the project, open **Connect** and copy the **Session pooler**
+   connection string (port 5432), with your database password in place of `[YOUR-PASSWORD]`.
+   Not the transaction pooler (port 6543): LangGraph's checkpointer needs prepared statements.
+   Not the direct connection either: it is IPv6-only, which Render can't reach. Then, under
+   Project Settings, then Data API, turn the **Data API off**: Ebb's API connects to Postgres
+   directly and never uses it. (Ebb also turns row-level security on for every table at start-up,
+   so the public anon key can read nothing even with the Data API on.) The API creates its
+   tables on its first start; the database starts empty.
+2. **API (Render).** At https://render.com, choose New, then **Blueprint**, and pick this repo.
+   Render reads `render.yaml` (free plan, Singapore, next to Supabase) and asks for each secret:
+   `DATABASE_URL` (step 1), `GROQ_API_KEY`, `TAVILY_API_KEY`, `SUPABASE_URL`,
+   `EBB_ADMIN_EMAILS`, and the optional `MISTRAL_API_KEY` and `OPENROUTER_API_KEY`. For
+   `EBB_WEB_ORIGIN` put `http://localhost:3000` for now; step 4 sets the real one. When the deploy
+   is live, open `https://<service>.onrender.com/health`: every line should say `ok`. Optional
+   settings from the list above (`EBB_TIMEZONE`, `EBB_DAILY_AI_CALLS`, models) go under the
+   service's Environment. On the free plan the API sleeps after 15 minutes without visitors, and
+   the next visit waits 30–60 seconds while it wakes.
+3. **Website (Vercel).** At https://vercel.com, choose Add New, then Project, import this repo,
+   and set **Root Directory** to `frontend`. Under Environment Variables add
+   `NEXT_PUBLIC_API_URL` (the Render address, `https://<service>.onrender.com`, no trailing
+   slash), `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (the same values as
+   `SUPABASE_URL` and `SUPABASE_ANON_KEY`), and optionally `NEXT_PUBLIC_CONTACT_EMAIL`, the
+   address the privacy page gives for deletion requests. Deploy. These values are built into the
+   website, so after changing one, redeploy.
+4. **Connect them.**
+   - Render: set `EBB_WEB_ORIGIN` to the Vercel address, for example `https://ebb.vercel.app`
+     (several separated by commas; Vercel's per-branch preview addresses are not included).
+   - Supabase, Authentication, then URL Configuration: set the Site URL to the Vercel address
+     and add `https://<vercel-address>/auth/callback` to the Redirect URLs. Keep the
+     `localhost` entries if you still run Ebb locally.
+   - Google Cloud, Google Auth Platform: under Branding, fill in the home page (the Vercel
+     address) and the privacy policy (`https://<vercel-address>/privacy`), then under Audience
+     **publish** the app so any Google account can sign in, not just test users.
+5. **Try it:** open the Vercel address, sign in with Google, add notes, take a lesson, answer a
+   question, and (as an admin) open Costs.
+
+Free-tier limits to know (check each service's current terms): Supabase pauses a project after
+about a week without activity (resume it from the dashboard) and allows a 500 MB database; Render's
+free instance has 512 MB of memory; Groq's free tier limits requests per minute.
 
 ## How it works
 

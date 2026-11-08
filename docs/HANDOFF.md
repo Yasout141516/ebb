@@ -24,12 +24,13 @@ Code makes every decision; the LLM only generates questions, grades short answer
 | 4. FastAPI backend + Next.js frontend from the prototype | Done, merged to `main` and pushed on 2026-10-27 (`7cd4589`); the owner's hands-on test is still to do |
 | Pre-5: shuffled options, LLM gateway + OpenRouter, Costs page, learn phase | Done, merged to `main` and pushed on 2026-10-31 (`795fd09`), after a live smoke run, `/simplify` and `/code-review` |
 | 5. Flashcards, exam mode, PDF export, resource search (FR-10–FR-13) | **Cut** by the owner on 2026-11-01: they would make the app convoluted. Lessons already search the web (Tavily) and cite only returned pages, which covers FR-12's intent |
-| 6. Auth (Supabase) and deployment (FR-14, NFR-13, NFR-14) | Part 1, sign in with Google: **built on branch `worktree-m6-sign-in`** (worktree `.claude/worktrees/m6-sign-in`), not yet merged. Part 2, hosting: **next** |
+| 6. Auth (Supabase) and deployment (FR-14, NFR-13, NFR-14) | Part 1, sign in with Google: done, merged to `main` and pushed on 2026-11-08 (`16f5ac1`). Part 2, hosting on Render + Vercel + Supabase Postgres: deploy prep **built on branch `m6-hosting`**; then the owner's live deploy (README, "Deploy") |
 
 ## Where things stand
 
-- **Milestone 6 part 1, sign in with Google, is built on branch `worktree-m6-sign-in`**, awaiting
-  the owner's live Google test and merge (not merged, not pushed). Spec: `docs/superpowers/specs/2026-11-01-sign-in-design.md`. What it added:
+- **Milestone 6 part 2, hosting, is being prepared on branch `m6-hosting`** (see Next steps).
+- **Milestone 6 part 1, sign in with Google, is merged and pushed** (owner's live Google test
+  passed, 2026-11-08). Spec: `docs/superpowers/specs/2026-11-01-sign-in-design.md`. What it added:
   - the backend requires a Supabase login token on every API request (`api/auth.py`: ES256/RS256
     through the project's JWKS, or HS256 with `SUPABASE_JWT_SECRET`; issuer and audience checked)
     and uses its `sub` as the user id per request; a profile row is made on a first request;
@@ -236,14 +237,15 @@ cd frontend; npm test; npm run typecheck; npm run lint; npm run e2e   # e2e: npx
 
 ## Next steps
 
-1. **Milestone 6 part 1 (sign-in):** the owner makes the Supabase project and Google client
-   (README, "Set up sign-in"), then tries a real sign-in: Remember me ticked and unticked, Sign
-   out, a second Google account sees nothing of the first, Costs only for the admin email. Then
-   whole-branch review, `/code-review`, `/simplify` and merge with the owner's OK. Fix what the
-   owner reports first.
-2. Milestone 6 part 2, hosting: the website, API and database online (Supabase Postgres, with
-   the app's data moved there; the backend host is still open, Cloud Run vs Render, see
-   `docs/plan-reviews.md`). Sign-in is already done in part 1.
+1. Milestone 6 part 1 (sign-in): done and merged.
+2. Milestone 6 part 2, hosting (owner, 2026-11-08: **Render** free for the API, **Vercel** for the
+   website, Supabase Postgres for the data; start clean, local data stays local; keep Tavily).
+   Branch `m6-hosting` prepares it: `ebb serve` reads `PORT`, the image runs `serve` by default,
+   row-level security on every table at start-up (the anon key can read nothing), a 5 s limit on
+   the sign-in key download, a trailing `/` in `EBB_WEB_ORIGIN` ignored, a public `/privacy`
+   page, `render.yaml`, and README "Deploy". Then `/code-review`, merge with the owner's OK, and
+   the owner's live deploy, step by step. After it: the 10 s web-search limit, the "general" label
+   on questions from notes, checkpoint pruning (E8), then the product video.
 3. When Mistral's account is active: re-test it, then rebuild the eval set with Mistral as the
    writer (`cd backend; uv run ebb eval build --force`, then `eval run`) and commit the results.
 4. Leftovers: `docs/superpowers/m4-followups.md` (incl. what `/simplify` deferred: one failure

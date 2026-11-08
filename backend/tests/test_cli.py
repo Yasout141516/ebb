@@ -1105,3 +1105,15 @@ def test_cli_serve_starts_uvicorn_with_the_factory(monkeypatch):
     assert calls == [
         (("ebb.api.app:app_from_env",), {"factory": True, "host": "0.0.0.0", "port": 9000})
     ]
+
+
+def test_cli_serve_listens_on_the_port_the_host_names(monkeypatch):
+    """Render (and Cloud Run) say which port to listen on in PORT."""
+    import uvicorn
+
+    calls = []
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: calls.append(kwargs["port"]))
+    monkeypatch.setenv("PORT", "10000")
+    assert runner.invoke(cli.app, ["serve"]).exit_code == 0
+    assert runner.invoke(cli.app, ["serve", "--port", "9000"]).exit_code == 0
+    assert calls == [10000, 9000]

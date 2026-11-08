@@ -93,9 +93,14 @@ def verifier_from_settings(settings: Settings) -> TokenVerifier:
     return TokenVerifier(
         issuer,
         secret=settings.supabase_jwt_secret or None,
-        # A User-Agent of its own: some edges block urllib's default one.
+        # A User-Agent of its own: some edges block urllib's default one. The download holds
+        # a lock every token check waits on, so a slow key server is given up on in 5 s.
+        # An unknown key id (a forged token) refetches at most once per cooldown (PyJWT).
         jwks=jwt.PyJWKClient(
-            f"{issuer}/.well-known/jwks.json", cache_keys=True, headers={"User-Agent": "ebb"}
+            f"{issuer}/.well-known/jwks.json",
+            cache_keys=True,
+            headers={"User-Agent": "ebb"},
+            timeout=5,
         ),
         admin_emails=admins,
     )

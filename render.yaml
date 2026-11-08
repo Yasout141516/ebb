@@ -1,0 +1,37 @@
+# Render Blueprint for Ebb's API (the website is on Vercel, the database on Supabase).
+# Render dashboard → New → Blueprint → this repo. Values marked sync: false are asked for
+# when the Blueprint is created, and are never stored in the repo. See README, "Deploy".
+services:
+  - type: web
+    name: ebb-api
+    runtime: docker
+    plan: free
+    # Next to the Supabase project (Singapore): one study turn makes many database queries.
+    region: singapore
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # Supabase → Connect → Session pooler (port 5432), with the database password filled in.
+      # Not the transaction pooler (6543): LangGraph's checkpointer needs prepared statements.
+      - key: DATABASE_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      # Optional backups; leave empty to go without.
+      - key: MISTRAL_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      # https://<project-ref>.supabase.co, to check login tokens.
+      - key: SUPABASE_URL
+        sync: false
+      - key: EBB_ADMIN_EMAILS
+        sync: false
+      # The website's address on Vercel, e.g. https://ebb.vercel.app (no trailing slash).
+      - key: EBB_WEB_ORIGIN
+        sync: false

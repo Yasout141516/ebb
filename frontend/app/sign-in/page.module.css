@@ -218,3 +218,13 @@
 .remember input {
   accent-color: var(--accent);
 }
+
+.legal {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.legal a {
+  color: inherit;
+}

@@ -19,4 +19,6 @@ ENV PATH="/app/.venv/bin:$PATH" \
 USER ebb
 WORKDIR /home/ebb
 ENTRYPOINT ["ebb"]
-CMD ["--help"]
+# The image runs the API by default, as hosts such as Render start it with no arguments;
+# `docker compose run --rm ebb <command>` replaces this with a CLI command.
+CMD ["serve"]

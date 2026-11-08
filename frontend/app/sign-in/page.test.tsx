@@ -103,4 +103,9 @@ describe("sign-in page", () => {
     render(<SignIn />);
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
   });
+
+  it("links to the privacy page", () => {
+    render(<SignIn />);
+    expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+  });
 });

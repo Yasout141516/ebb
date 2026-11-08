@@ -175,3 +175,42 @@ def test_verifier_from_settings_names_itself_to_the_key_server():
     )
     assert verifier._jwks is not None
     assert verifier._jwks.headers == {"User-Agent": "ebb"}
+
+
+def test_a_slow_key_server_is_given_up_on_quickly():
+    """The key download holds a lock every sign-in check waits on; 30 s (PyJWT's default)
+    would stall every request while Supabase is slow."""
+    verifier = verifier_from_settings(
+        Settings(_env_file=None, supabase_url="https://proj.supabase.co")
+    )
+    assert verifier._jwks is not None
+    assert verifier._jwks.timeout <= 5
+
+
+def test_forged_tokens_with_unknown_key_ids_do_not_refetch_the_keys(monkeypatch):
+    """A stranger can't make the API download Supabase's keys on every request."""
+    import io
+    import json
+
+    from jwt import jwks_client
+
+    fetches = []
+    jwk = jwt.algorithms.ECAlgorithm.to_jwk(EC_KEY.public_key(), as_dict=True)
+    body = json.dumps({"keys": [jwk | {"kid": "real", "alg": "ES256", "use": "sig"}]}).encode()
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            fetches.append(request.full_url)
+            return io.BytesIO(body)
+
+    monkeypatch.setattr(jwks_client.urllib.request, "build_opener", lambda *_: FakeOpener())
+    verifier = verifier_from_settings(
+        Settings(_env_file=None, supabase_url="https://proj.supabase.co")
+    )
+    real = jwt.encode(claims(), EC_KEY, algorithm="ES256", headers={"kid": "real"})
+    assert verifier.user(real).email == "owner@mail.com"
+    for _ in range(20):
+        forged = jwt.encode(claims(), EC_KEY, algorithm="ES256", headers={"kid": str(uuid4())})
+        with pytest.raises(NotSignedIn):
+            verifier.user(forged)
+    assert len(fetches) == 1

@@ -22,7 +22,10 @@ def create_app(services: Services) -> FastAPI:
     app.state.services = services
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[o.strip() for o in services.settings.ebb_web_origin.split(",") if o.strip()],
+        # A browser's Origin never ends in "/", so a pasted trailing slash is dropped.
+        allow_origins=[
+            o.strip().rstrip("/") for o in services.settings.ebb_web_origin.split(",") if o.strip()
+        ],
         allow_methods=["*"],
         allow_headers=["*"],
     )

@@ -69,6 +69,14 @@ def test_cors_takes_a_list_of_web_origins():
     assert "access-control-allow-origin" not in default.headers
 
 
+def test_cors_ignores_a_trailing_slash_on_the_web_origin():
+    """Browsers send the origin without one; a pasted https://ebb.vercel.app/ must still work."""
+    services = make_services()
+    services.settings.ebb_web_origin = "https://ebb.vercel.app/"
+    allowed = client(services).get("/health", headers={"Origin": "https://ebb.vercel.app"})
+    assert allowed.headers["access-control-allow-origin"] == "https://ebb.vercel.app"
+
+
 def test_health_reports_a_database_that_is_down(monkeypatch):
     services = make_services()
 

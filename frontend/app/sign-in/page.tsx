@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { ThemeToggle } from "@/components/Header";
@@ -118,6 +119,9 @@ function SignIn() {
             <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
             Remember me
           </label>
+          <p className={styles.legal}>
+            <Link href="/privacy">Privacy</Link>
+          </p>
         </div>
       </div>
       </main>

@@ -17,6 +17,30 @@ def migration_lock(pool: ConnectionPool) -> AbstractContextManager[bool]:
     return advisory_lock(pool, MIGRATION_LOCK, wait=True)
 
 
+def enable_row_security(conn: Connection) -> None:
+    """Turn row-level security on for every table Ebb owns in `public`, with no policies.
+
+    On Supabase, the public anon key (in every visitor's browser) can query `public` tables
+    through the Data API unless RLS stops it. Ebb's backend connects as the tables' owner,
+    which RLS does not apply to, so the backend is unaffected (decision E1: the backend
+    filters by user; RLS is the backstop). Run after LangGraph's setup, so its tables are
+    covered too."""
+    conn.execute(
+        """
+        do $$
+        declare t record;
+        begin
+          for t in select tablename from pg_tables
+                   where schemaname = 'public' and tableowner = current_user and not rowsecurity
+          loop
+            execute format('alter table public.%I enable row level security', t.tablename);
+          end loop;
+        end $$
+        """,
+        prepare=False,
+    )
+
+
 def migrate(conn: Connection, until: str | None = None) -> list[str]:
     """Apply pending migrations (up to file name `until`, if given); return the names applied.
 
