@@ -40,8 +40,7 @@ services:
 
   api:
     build: ./backend
-    # The port is fixed here, as published below: a PORT in .env (Render's setting) can't move it.
-    command: ["serve", "--port", "8000"]
+    # The image runs the API by default.
     # Every port is published on this PC only, until Ebb is hosted.
     ports:
       - "127.0.0.1:8000:8000"
@@ -53,6 +52,8 @@ services:
         required: false
     environment:
       DATABASE_URL: postgresql://ebb:ebb@db:5432/ebb
+      # As published above; a PORT in .env (Render's setting) can't move it.
+      PORT: "8000"
     init: true
 
   web:

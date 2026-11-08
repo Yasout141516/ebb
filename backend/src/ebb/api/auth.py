@@ -6,7 +6,7 @@ from uuid import UUID
 
 import jwt
 
-from ebb.config import ConfigError, Settings
+from ebb.config import ConfigError, Settings, split_setting
 
 log = logging.getLogger(__name__)
 
@@ -87,9 +87,7 @@ def verifier_from_settings(settings: Settings) -> TokenVerifier:
     if not settings.supabase_url:
         raise ConfigError("Sign-in isn't set up: SUPABASE_URL is not set.")
     issuer = f"{settings.supabase_url.rstrip('/')}/auth/v1"
-    admins = frozenset(
-        e for part in settings.ebb_admin_emails.split(",") if (e := part.strip().lower())
-    )
+    admins = frozenset(email.lower() for email in split_setting(settings.ebb_admin_emails))
     return TokenVerifier(
         issuer,
         secret=settings.supabase_jwt_secret or None,

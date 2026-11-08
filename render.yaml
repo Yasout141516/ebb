@@ -12,7 +12,6 @@ services:
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /health
-    autoDeploy: true
     envVars:
       # Where "today" and the daily AI-call cap turn over, and the dates the server writes.
       - key: EBB_TIMEZONE

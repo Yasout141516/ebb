@@ -34,6 +34,11 @@ def parse_model(value: str, setting: str) -> ModelSpec:
     return ModelSpec(provider, model.strip())  # type: ignore[arg-type]
 
 
+def split_setting(value: str) -> list[str]:
+    """A comma-separated setting's items, trimmed, without empty ones."""
+    return [item for part in value.split(",") if (item := part.strip())]
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
 
@@ -61,6 +66,12 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str | None = None
     # Emails (comma-separated) that are admins when signed in with Google.
     ebb_admin_emails: str = ""
+
+    @property
+    def web_origins(self) -> list[str]:
+        """The addresses CORS allows; a browser's Origin never ends in "/", so a pasted
+        trailing slash is dropped."""
+        return [origin.rstrip("/") for origin in split_setting(self.ebb_web_origin)]
 
     def role_models(self) -> dict[Role, tuple[ModelSpec, ModelSpec | None]]:
         """Each role's main model and its backup (None: no backup)."""

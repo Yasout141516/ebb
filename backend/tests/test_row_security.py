@@ -12,29 +12,26 @@ pytestmark = pytest.mark.db
 PROBE = "ebb_rls_probe"  # stands in for Supabase's anon and authenticated roles
 
 
-def tables_without_row_security(conn) -> list[str]:
-    rows = conn.execute(
-        "select tablename from pg_tables where schemaname = 'public' and not rowsecurity"
-    ).fetchall()
-    return sorted(row["tablename"] for row in rows)
+def public_tables(conn) -> dict[str, bool]:
+    """Each table in `public`, whoever owns it, and whether row-level security is on."""
+    rows = conn.execute("select tablename, rowsecurity from pg_tables where schemaname = 'public'")
+    return {row["tablename"]: row["rowsecurity"] for row in rows}
 
 
 def test_migrating_alone_turns_row_security_on(pg_pool):
     """The CLI migrates without always building a checkpointer."""
     with pg_pool.connection() as conn:
-        assert tables_without_row_security(conn) == []
+        assert all(public_tables(conn).values())
 
 
 def test_setting_up_the_saver_turns_row_security_on_for_every_table(pg_pool):
+    # The fixture already migrated, so this also turns it on a second time, harmlessly.
     postgres_saver(PgStore(pg_pool))
     with pg_pool.connection() as conn:
-        assert tables_without_row_security(conn) == []
-        names = {
-            row["tablename"]
-            for row in conn.execute("select tablename from pg_tables where schemaname = 'public'")
-        }
+        tables = public_tables(conn)
+    assert all(tables.values())
     # Ebb's own tables and LangGraph's checkpoint tables are both covered.
-    assert {"subjects", "document_chunks", "schema_migrations", "checkpoints"} <= names
+    assert {"subjects", "document_chunks", "schema_migrations", "checkpoints"} <= tables.keys()
 
 
 def test_another_role_reads_nothing_while_the_owner_reads_everything(pg_pool):
@@ -55,11 +52,3 @@ def test_another_role_reads_nothing_while_the_owner_reads_everything(pg_pool):
         finally:
             conn.execute(f"drop owned by {PROBE}")
             conn.execute(f"drop role {PROBE}")
-
-
-def test_turning_row_security_on_twice_is_harmless(pg_pool):
-    store = PgStore(pg_pool)
-    postgres_saver(store)
-    postgres_saver(store)
-    with pg_pool.connection() as conn:
-        assert tables_without_row_security(conn) == []

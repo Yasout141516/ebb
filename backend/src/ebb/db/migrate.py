@@ -3,7 +3,7 @@
 from contextlib import AbstractContextManager
 from importlib.resources import files
 
-from psycopg import Connection
+from psycopg import Connection, sql
 from psycopg_pool import ConnectionPool
 
 from ebb.db.locks import advisory_lock
@@ -23,22 +23,17 @@ def enable_row_security(conn: Connection) -> None:
     On Supabase, the public anon key (in every visitor's browser) can query `public` tables
     through the Data API unless RLS stops it. Ebb's backend connects as the tables' owner,
     which RLS does not apply to, so the backend is unaffected (decision E1: the backend
-    filters by user; RLS is the backstop). `migrate` runs it, and so does the checkpointer's
-    setup, after LangGraph has made its own tables."""
-    conn.execute(
-        """
-        do $$
-        declare t record;
-        begin
-          for t in select tablename from pg_tables
-                   where schemaname = 'public' and tableowner = current_user and not rowsecurity
-          loop
-            execute format('alter table public.%I enable row level security', t.tablename);
-          end loop;
-        end $$
-        """,
-        prepare=False,
-    )
+    filters by user; RLS is the backstop). Only an owner may alter a table, hence the filter."""
+    open_tables = conn.execute(
+        "select tablename from pg_tables"
+        " where schemaname = 'public' and tableowner = current_user and not rowsecurity"
+    ).fetchall()
+    for row in open_tables:
+        conn.execute(
+            sql.SQL("alter table public.{} enable row level security").format(
+                sql.Identifier(row["tablename"])
+            )
+        )
 
 
 def migrate(conn: Connection, until: str | None = None) -> list[str]:

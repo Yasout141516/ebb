@@ -1,8 +1,4 @@
 .page {
-  min-height: 100vh;
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--sans);
   padding: 48px 16px 72px;
 }
 
@@ -29,10 +25,6 @@
 
 .body li + li {
   margin-top: 8px;
-}
-
-.body a {
-  color: var(--accent-ink);
 }
 
 .back {
