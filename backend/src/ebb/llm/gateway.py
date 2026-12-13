@@ -29,7 +29,7 @@ from pydantic import BaseModel, ValidationError
 
 from ebb.clock import utc_now
 from ebb.config import ConfigError
-from ebb.domain import LlmCall
+from ebb.domain import LlmCall, Source
 from ebb.llm import prices, request
 from ebb.llm.providers import Provider, Role
 from ebb.store import Store
@@ -159,6 +159,9 @@ class Generated[T]:
     value: T
     model: str
     fell_back: bool = False
+    # The sources the prompt carried when the tutor had to trim those it was given to fit
+    # the request budget (see llm/budget.py); None when it carried them all.
+    sources: tuple[Source, ...] | None = None
 
 
 class Recorder(Protocol):

@@ -35,7 +35,7 @@ from ebb.domain import (
     Source,
 )
 from ebb.grading import dispute_outcome, grade_mcq
-from ebb.graph.retry import fix_citations, with_citations
+from ebb.graph.retry import fix_citations, sent_sources, with_citations
 from ebb.graph.state import (
     QuizState,
     concept_from_dict,
@@ -332,12 +332,13 @@ def make_nodes(
         web_mode = _web_mode(state)
         # Web questions fill in the last batch, so they aren't another generation call.
         calls = state["generation_calls_on_concept"] + (0 if web_mode else 1)
+        sources = _sources(state, web_mode)
         try:
             generated = tutor.generate_questions(
                 concept,
                 # Web questions join the batch, so they must not repeat what is waiting in it.
                 known_prompts(state),
-                _sources(state, web_mode),
+                sources,
                 web_count=state["run"]["replacing"] if web_mode else None,
             )
         except TutorUnavailable as error:
@@ -349,10 +350,14 @@ def make_nodes(
                 "generation_calls_on_concept": calls,
                 "notices": with_notice(state, error.notice),
             }
+        # The questions are checked against, graded and taught from what they were written
+        # from: the sources as the tutor sent them, if it had to trim them.
+        sent = [source_to_dict(s) for s in sent_sources(generated, sources)]
         return {
             "run": {**state["run"], "candidates": [question_to_dict(q) for q in generated.value]},
             "generation_calls_on_concept": calls,
             "notices": _notices(state, generated),
+            "web_sources" if web_mode else "sources": sent,
         }
 
     def verify_citations(state: QuizState) -> dict[str, Any]:
@@ -507,6 +512,7 @@ def make_nodes(
                 "current_question_id": state["question"]["id"],
                 "notices": with_notice(state, error.notice),
             }
+        sources = sent_sources(first, sources)
 
         def fix(last: Generated[Grade], failures: tuple[str, ...]) -> Generated[Grade]:
             retried = tutor.grade(question, state["answer"], sources, failures, previous=last.value)
@@ -570,6 +576,7 @@ def make_nodes(
                 "lesson": None,
                 "notices": with_notice(state, error.notice),
             }
+        sources = sent_sources(first, sources)
         generated, citations = with_citations(
             first,
             lambda lesson: lesson.claims,
@@ -612,6 +619,7 @@ def make_nodes(
             )
 
         initial = call()
+        sources = sent_sources(initial, sources)  # what `call` sends from now on
 
         def fix(last: Generated[Regrade], failures: tuple[str, ...]) -> Generated[Regrade]:
             retried = call(failures, last.value.grade)

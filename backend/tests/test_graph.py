@@ -1869,3 +1869,52 @@ def test_old_checkpoint_saved_mid_citation_retry_resumes():
     assert shown["question"]["source"] == "notes"  # a fresh batch, cited
     assert "__interrupt__" in result  # the session goes on
     assert len(store.attempts) == 1
+
+
+# The note as the tutor sends it when it has to cut it short to fit the request budget.
+CUT_NOTE = NOTE.split(", so neither")[0]
+
+
+class CuttingTutor(FakeTutor):
+    """Sends the notes cut short before OTHER_QUOTE, as the real tutor does when they don't
+    fit the request budget, and says so. Records the source texts each call was given."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.given: dict[str, list[list[str]]] = {"generate": [], "grade": []}
+
+    def _cut(self, method: str, generated: Any, sources: Any) -> Any:
+        self.given[method].append([s.text for s in sources])
+        return replace(generated, sources=tuple(replace(s, text=CUT_NOTE) for s in sources))
+
+    def generate_questions(self, concept, avoid, sources=(), failures=(), **kwargs):
+        generated = super().generate_questions(concept, avoid, sources, failures, **kwargs)
+        return self._cut("generate", generated, sources)
+
+    def grade(self, question, answer, sources=(), failures=(), previous=None):
+        generated = super().grade(question, answer, sources, failures, previous)
+        return self._cut("grade", generated, sources)
+
+
+def test_a_question_citing_what_was_cut_from_its_prompt_is_not_from_the_notes():
+    store, tutor = MemoryStore(), CuttingTutor(cite=[[("N1", OTHER_QUOTE)]] * 3)
+    subject_id = notes_subject(store)
+
+    run(tutor, store, subject_id, lambda p: {"quit": True})
+
+    assert tutor.given["generate"][0] == [NOTE]
+    assert tutor.given["generate"][1:] == [[CUT_NOTE], [CUT_NOTE]]  # the rewrites
+    assert {q.source for q in store.questions.values()} == {"general"}
+
+
+def test_a_grade_citing_what_was_cut_from_its_prompt_keeps_the_questions_citations():
+    store = MemoryStore()
+    tutor = CuttingTutor(cite=[[("N1", QUOTE)]], grade_cites=[[("N1", OTHER_QUOTE)]] * 3)
+    subject_id = notes_subject(store)
+
+    _, payloads = run(tutor, store, subject_id, quit_after(1, lambda p: reply("meh")))
+
+    assert tutor.grade_attempts == 1 + MAX_RETRIES
+    assert [c["quote"] for c in payloads[1]["feedback"]["citations"]] == [QUOTE]
+    # The questions were written from the cut note, so it is what they are graded from.
+    assert tutor.given["grade"] == [[CUT_NOTE]] * 3

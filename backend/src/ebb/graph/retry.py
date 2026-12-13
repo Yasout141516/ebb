@@ -2,10 +2,19 @@
 re-checks all fix their citations through fix_citations."""
 
 from collections.abc import Callable, Sequence
+from typing import Any
 
 from ebb.citations import MAX_RETRIES, verify
 from ebb.domain import Citation, Claim, Source
 from ebb.llm.tutor import Generated, TutorUnavailable
+
+
+def sent_sources(generated: Generated[Any], given: Sequence[Source]) -> list[Source]:
+    """The sources `generated` was written from: those its prompt carried, fewer or shorter
+    than `given` when the tutor trimmed them to fit the request budget. Its citations are
+    checked against these, and its citation retries are given them, so a source the model
+    never saw is never cited."""
+    return list(given if generated.sources is None else generated.sources)
 
 
 def fix_citations[T](

@@ -594,3 +594,52 @@ def test_one_learn_turn_shares_one_request_id():
     assert len(set(lesson_calls)) == 1 and len(set(seen)) == 1
     assert lesson_calls[0][1] == USER and lesson_calls[0][0] is not None
     assert lesson_calls[0] != seen[0]
+
+
+class NotesOnlyTutor(FakeTutor):
+    """Sends only the notes, as the real tutor does when the web pages don't fit the
+    request budget, and says so."""
+
+    def _notes_only(self, generated: Generated[LearnText], sources: Any) -> Any:
+        return replace(generated, sources=tuple(s for s in sources if s.kind == "chunk"))
+
+    def write_lesson(self, concept: Any, subject: str, sources: Any, **kwargs: Any) -> Any:
+        generated = super().write_lesson(concept, subject, sources, **kwargs)
+        return self._notes_only(generated, sources)
+
+    def answer(self, concept: Any, lesson: str, history: Any, question: str, sources: Any, **kw):
+        generated = super().answer(concept, lesson, history, question, sources, **kw)
+        return self._notes_only(generated, sources)
+
+
+def test_a_web_page_the_lesson_was_not_sent_is_not_cited_or_listed():
+    web_cite = [("W1", PAGE.text)]  # a true quote, from a page the model never saw
+    s = setup(tutor=NotesOnlyTutor(learn_cites=[web_cite, web_cite, web_cite]))
+
+    lesson = turn(list(s.sessions.start(USER, s.concept_id)))["lesson"]
+
+    assert lesson["citations"] == []
+    assert lesson["web_pages"] == []
+    assert lesson["source_summary"] == {
+        "notes": 1,
+        "notes_pages": [12],
+        "web_pages": 0,
+        "label": "Your notes only",
+    }
+    first, *retries = s.tutor.lesson_calls
+    assert [x.label for x in first["sources"]] == ["N1", "W1"]
+    assert len(retries) == 2
+    assert all([x.label for x in call["sources"]] == ["N1"] for call in retries)
+
+
+def test_a_web_page_the_answer_was_not_sent_is_not_cited():
+    web_cite = [("W1", PAGE.text)]
+    tutor = NotesOnlyTutor(learn_cites=[[("N1", NOTE)], web_cite, web_cite, web_cite])
+    s = setup(tutor=tutor)
+    list(s.sessions.start(USER, s.concept_id))
+
+    events = list(s.sessions.reply(USER, s.concept_id, ask("Why masks?", "a1")))
+
+    [exchange] = turn(events)["exchanges"]
+    assert exchange["citations"] == []
+    assert all([x.label for x in call["sources"]] == ["N1"] for call in tutor.answer_calls[1:])

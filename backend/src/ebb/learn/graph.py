@@ -25,7 +25,7 @@ from ebb.citations import note_sources, source_from_dict, source_to_dict, to_dic
 from ebb.clock import utc_now
 from ebb.domain import Citation, Concept, Exchange, LearnText, Source, StoredLesson
 from ebb.graph.nodes import FALLBACK_NOTICE, with_notice
-from ebb.graph.retry import with_citations
+from ebb.graph.retry import sent_sources, with_citations
 from ebb.graph.state import concept_from_dict, concept_to_dict
 from ebb.llm.tutor import Generated, Tutor
 from ebb.store import Store
@@ -181,13 +181,15 @@ def build_learn_graph(
 
     def compose(
         state: LearnState, call: Callable[..., Generated[LearnText]]
-    ) -> tuple[Generated[LearnText], tuple[Citation, ...], dict[str, Any]]:
+    ) -> tuple[Generated[LearnText], tuple[Citation, ...], dict[str, Any], list[Source]]:
         """`call`'s text, streamed as it is written, once its citations have had their
-        retries; the citations that hold; and the notices update. A first call that fails
-        raises: nothing is kept, and the turn can be run again."""
-        sources = [source_from_dict(s) for s in state["sources"]]
+        retries; the citations that hold; the notices update; and the sources it was written
+        from (see sent_sources). A first call that fails raises: nothing is kept, and the
+        turn can be run again."""
         write = get_stream_writer()
-        first = call(sources, on_text=lambda text: write({"text": text}))
+        gathered = [source_from_dict(s) for s in state["sources"]]
+        first = call(gathered, on_text=lambda text: write({"text": text}))
+        sources = sent_sources(first, gathered)
         generated, citations = with_citations(
             first,
             lambda text: text.claims,
@@ -197,7 +199,7 @@ def build_learn_graph(
         # A retry may name no model (it had nothing to cite from): the first call's is kept.
         generated = Generated(generated.value, first.model, first.fell_back or generated.fell_back)
         update = {"notices": with_notice(state, FALLBACK_NOTICE)} if generated.fell_back else {}
-        return generated, citations, update
+        return generated, citations, update, sources
 
     def write_lesson(state: LearnState) -> dict[str, Any]:
         user_id, concept_id = ids(state)
@@ -206,9 +208,8 @@ def build_learn_graph(
             _step("write_lesson", "Writing the lesson…")
             concept = concept_from_dict(state["concept"])
             call = partial(tutor.write_lesson, concept, state["subject"])
-            generated, citations, notices = compose(state, call)
+            generated, citations, notices, sources = compose(state, call)
             text = generated.value
-            sources = [source_from_dict(s) for s in state["sources"]]
             web_pages = tuple(
                 {"url": s.ref, "title": s.page_title, "site": s.site}
                 for s in sources
@@ -248,7 +249,7 @@ def build_learn_graph(
                 history,
                 asking["ask"],
             )
-            generated, citations, update = compose(state, call)
+            generated, citations, update, _ = compose(state, call)
             exchange = Exchange(
                 position,
                 asking["kind"],

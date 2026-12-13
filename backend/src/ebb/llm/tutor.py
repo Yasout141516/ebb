@@ -27,7 +27,7 @@ from ebb.domain import (
     Source,
 )
 from ebb.grading import cap_for_misconception
-from ebb.llm import trailer
+from ebb.llm import budget, trailer
 from ebb.llm.gateway import EXHAUSTED_NOTICE as EXHAUSTED_NOTICE
 from ebb.llm.gateway import REFUSED_NOTICE as REFUSED_NOTICE
 from ebb.llm.gateway import AllProvidersExhausted as AllProvidersExhausted
@@ -305,6 +305,56 @@ def _with_sources(
     return text
 
 
+def _fit(
+    reply: int,
+    build: Callable[[Sequence[Source]], str],
+    sources: Sequence[Source],
+    floor: int = 0,
+) -> tuple[str, tuple[Source, ...]]:
+    """The prompt `build` makes from `sources`, and the sources it carries: all of them, or
+    if that prompt would leave less than `reply` tokens of the request budget, as many as fit
+    (see budget.fit_sources), but not less than `floor` characters of source text. Nothing
+    else in the prompt is cut here."""
+    prompt = build(sources)
+    limit = budget.prompt_chars(reply)
+    if len(prompt) <= limit:
+        return prompt, tuple(sources)
+    # Fencing keeps a text's length (see _neutralise), so the rest of the prompt is what is
+    # not source text; a source dropped also takes its header with it, freeing a little more.
+    text = budget.text_chars(sources)
+    room = max(limit - (len(prompt) - text), min(floor, text))
+    sent = tuple(budget.fit_sources(sources, room))
+    return build(sent), sent
+
+
+def _fit_answer(
+    build: Callable[[Sequence[Source], Sequence[tuple[str, str]], str], str],
+    sources: Sequence[Source],
+    history: Sequence[tuple[str, str]],
+    lesson: str,
+) -> tuple[str, tuple[Source, ...]]:
+    """An answer's prompt, `build` from its sources, earlier exchanges and lesson, and the
+    sources it carries. Until it leaves room for the reply, it loses in turn: sources, down
+    to budget.ANSWER_SOURCE_CHARS; the earliest exchanges; the end of the lesson; the rest of
+    the sources. The concept, the question and the instructions are never cut."""
+    reply = budget.REPLY_TOKENS["learn_answer"]
+    limit = budget.prompt_chars(reply)
+    prompt, sent = _fit(
+        reply, lambda s: build(s, history, lesson), sources, budget.ANSWER_SOURCE_CHARS
+    )
+    while history and len(prompt) > limit:
+        history = history[1:]
+        prompt = build(sent, history, lesson)
+    if len(prompt) > limit:
+        lesson = budget.shorten(lesson, max(len(lesson) - (len(prompt) - limit), 0))
+    return _fit(reply, lambda s: build(s, history, lesson), sent)
+
+
+def _trimmed(given: Sequence[Source], sent: tuple[Source, ...]) -> tuple[Source, ...] | None:
+    """What Generated.sources says of a call given `given`: `sent`, or None if it is all."""
+    return None if sent == tuple(given) else sent
+
+
 def _claims(drafts: Sequence[CitationDraft]) -> tuple[Claim, ...]:
     return tuple(Claim(d.source, d.quote) for d in drafts[:MAX_CITATIONS])
 
@@ -386,10 +436,13 @@ class LangChainTutor:
         parse: Callable[[Any], T],
         on_text: Callable[[str], None] | None = None,
         hold: TextFilter | None = None,
+        sources: tuple[Source, ...] | None = None,
     ) -> Generated[T]:
-        return self.gateway.call(
+        """`sources`, when given, are those the prompt carried after trimming (see _fit)."""
+        generated = self.gateway.call(
             role, endpoint, schema, prompt, creative, parse, on_text=on_text, hold=hold
         )
+        return generated if sources is None else replace(generated, sources=sources)
 
     def extract_concepts(self, topic: str) -> Generated[list[ConceptDraft]]:
         return self._run(
@@ -463,10 +516,21 @@ class LangChainTutor:
             template, endpoint = "generate_web_questions", "write_web_questions"
             schema = WebQuestionBatch
             values |= {"count": str(web_count)}
-        prompt = _with_sources(
-            _prompt(template, **values, avoid=avoid_text), sources, failures, _CITE_QUESTIONS
+        text = _prompt(template, **values, avoid=avoid_text)
+        prompt, sent = _fit(
+            budget.REPLY_TOKENS[endpoint],
+            lambda s: _with_sources(text, s, failures, _CITE_QUESTIONS),
+            sources,
         )
-        return self._run("quiz", endpoint, schema, prompt, creative=True, parse=to_questions)
+        return self._run(
+            "quiz",
+            endpoint,
+            schema,
+            prompt,
+            creative=True,
+            parse=to_questions,
+            sources=_trimmed(sources, sent),
+        )
 
     def grade(
         self,
@@ -476,19 +540,26 @@ class LangChainTutor:
         failures: Sequence[str] = (),
         previous: Grade | None = None,
     ) -> Generated[Grade]:
-        prompt = _with_sources(
-            _prompt(
-                "grade",
-                prompt=_neutralise(question.prompt),
-                reference=_neutralise(question.reference_answer),
-                answer=_neutralise(answer),
-            ),
-            sources,
-            failures,
-            _CITE_GRADE,
-            _previous_grade(previous),
+        text = _prompt(
+            "grade",
+            prompt=_neutralise(question.prompt),
+            reference=_neutralise(question.reference_answer),
+            answer=_neutralise(answer),
         )
-        return self._run("quiz", "grade", GradeResult, prompt, creative=False, parse=_grade_from)
+        prompt, sent = _fit(
+            budget.REPLY_TOKENS["grade"],
+            lambda s: _with_sources(text, s, failures, _CITE_GRADE, _previous_grade(previous)),
+            sources,
+        )
+        return self._run(
+            "quiz",
+            "grade",
+            GradeResult,
+            prompt,
+            creative=False,
+            parse=_grade_from,
+            sources=_trimmed(sources, sent),
+        )
 
     def teach(
         self,
@@ -499,20 +570,20 @@ class LangChainTutor:
         failures: Sequence[str] = (),
         previous: Lesson | None = None,
     ) -> Generated[Lesson]:
-        prompt = _with_sources(
-            _prompt(
-                "teach",
-                prompt=_neutralise(question.prompt),
-                reference=_neutralise(correct_text(question)),
-                answer=_neutralise(answer),
-                explanation=_neutralise(grade.explanation),
-            ),
-            sources,
-            failures,
-            _cite_item("lesson").capitalize() + ", for facts taken from a source.",
-            _previous_lesson(previous),
+        text = _prompt(
+            "teach",
+            prompt=_neutralise(question.prompt),
+            reference=_neutralise(correct_text(question)),
+            answer=_neutralise(answer),
+            explanation=_neutralise(grade.explanation),
         )
-        if not sources:
+        cite = _cite_item("lesson").capitalize() + ", for facts taken from a source."
+        prompt, sent = _fit(
+            budget.REPLY_TOKENS["reteach"],
+            lambda s: _with_sources(text, s, failures, cite, _previous_lesson(previous)),
+            sources,
+        )
+        if not sent:
             return self._run(
                 "teach",
                 "reteach",
@@ -520,6 +591,7 @@ class LangChainTutor:
                 prompt,
                 creative=True,
                 parse=lambda out: Lesson(out.text.strip()),
+                sources=_trimmed(sources, sent),
             )
         return self._run(
             "teach",
@@ -528,6 +600,7 @@ class LangChainTutor:
             prompt,
             creative=True,
             parse=lambda out: Lesson(out.text.strip(), _claims(out.citations)),
+            sources=_trimmed(sources, sent),
         )
 
     def write_lesson(
@@ -541,15 +614,19 @@ class LangChainTutor:
     ) -> Generated[LearnText]:
         if failures:
             return self._recite("lesson", "lesson", sources, failures, previous)
-        prompt = _prompt(
-            "learn_lesson",
-            subject=_line(subject),
-            name=_line(concept.name),
-            description=_line(concept.description),
-            sources=_learn_sources(sources, "lesson"),
-            example=_trailer_example(sources, checks=True),
-        )
-        return self._learn("lesson", prompt, on_text)
+
+        def build(sent: Sequence[Source]) -> str:
+            return _prompt(
+                "learn_lesson",
+                subject=_line(subject),
+                name=_line(concept.name),
+                description=_line(concept.description),
+                sources=_learn_sources(sent, "lesson"),
+                example=_trailer_example(sent, checks=True),
+            )
+
+        prompt, sent = _fit(budget.REPLY_TOKENS["lesson"], build, sources)
+        return self._learn("lesson", prompt, on_text, _trimmed(sources, sent))
 
     def answer(
         self,
@@ -564,20 +641,28 @@ class LangChainTutor:
     ) -> Generated[LearnText]:
         if failures:
             return self._recite("learn_answer", "answer", sources, failures, previous)
-        prompt = _prompt(
-            "learn_answer",
-            name=_line(concept.name),
-            description=_line(concept.description),
-            lesson=_neutralise(lesson),
-            history=_history_text(history),
-            question=_neutralise(question),
-            sources=_learn_sources(sources, "answer"),
-            example=_trailer_example(sources, checks=False),
-        )
-        return self._learn("learn_answer", prompt, on_text)
+
+        def build(sent: Sequence[Source], history: Sequence[tuple[str, str]], lesson: str) -> str:
+            return _prompt(
+                "learn_answer",
+                name=_line(concept.name),
+                description=_line(concept.description),
+                lesson=_neutralise(lesson),
+                history=_history_text(history),
+                question=_neutralise(question),
+                sources=_learn_sources(sent, "answer"),
+                example=_trailer_example(sent, checks=False),
+            )
+
+        prompt, sent = _fit_answer(build, sources, history, lesson)
+        return self._learn("learn_answer", prompt, on_text, _trimmed(sources, sent))
 
     def _learn(
-        self, endpoint: Endpoint, prompt: str, on_text: Callable[[str], None] | None
+        self,
+        endpoint: Endpoint,
+        prompt: str,
+        on_text: Callable[[str], None] | None,
+        sources: tuple[Source, ...] | None,
     ) -> Generated[LearnText]:
         """A lesson or answer: markdown, streamed to `on_text` without its trailer, then the
         trailer read. A reply whose trailer won't parse is invalid, so it is retried, unless
@@ -602,6 +687,7 @@ class LangChainTutor:
             parse=to_text,
             on_text=on_text,
             hold=trailer.Streamer,
+            sources=sources,
         )
 
     def _recite(
@@ -614,19 +700,23 @@ class LangChainTutor:
     ) -> Generated[LearnText]:
         """A citation retry: new claims for `previous`, whose text, suggestions and checks
         stay as they are. Nothing is streamed: there is no new text to show. Without
-        sources there is nothing to cite from, so `previous` comes back as it is."""
+        sources there is nothing to cite from, nor when none fit the request budget, so
+        `previous` comes back as it is."""
         if previous is None:
             raise ValueError("a citation retry needs the previous text")
         if not sources:
             return Generated(previous, model="")  # no model was asked
         fields = [("text", previous.markdown), ("citations", _claims_text(previous.claims))]
-        prompt = _with_sources(
-            _prompt("learn_cite", item={"lesson": "a lesson", "answer": "an answer"}[kind]),
+        text = _prompt("learn_cite", item={"lesson": "a lesson", "answer": "an answer"}[kind])
+        cite = _cite_item(kind).capitalize() + ", for facts taken from a source."
+        keep = _previous_section(kind, fields, f"Keep the {kind}; only fix its citations.")
+        prompt, sent = _fit(
+            budget.CITATIONS_REPLY_TOKENS,
+            lambda s: _with_sources(text, s, failures, cite, keep),
             sources,
-            failures,
-            _cite_item(kind).capitalize() + ", for facts taken from a source.",
-            _previous_section(kind, fields, f"Keep the {kind}; only fix its citations."),
         )
+        if not sent:
+            return Generated(previous, model="", sources=())
         return self._run(
             "teach",
             endpoint,
@@ -634,6 +724,7 @@ class LangChainTutor:
             prompt,
             creative=False,
             parse=lambda out: replace(previous, claims=_claims(out.citations)),
+            sources=_trimmed(sources, sent),
         )
 
     def concepts_from_notes(
@@ -664,21 +755,20 @@ class LangChainTutor:
         failures: Sequence[str] = (),
         previous: Grade | None = None,
     ) -> Generated[Regrade]:
-        prompt = _with_sources(
-            _prompt(
-                "regrade",
-                prompt=_neutralise(question.prompt),
-                reference=_neutralise(question.reference_answer),
-                answer=_neutralise(answer),
-                grade=grade.value.value,
-                first_explanation=_neutralise(grade.explanation),
-                reason=_REASONS[reason],
-                claim=_neutralise(explanation),
-            ),
+        text = _prompt(
+            "regrade",
+            prompt=_neutralise(question.prompt),
+            reference=_neutralise(question.reference_answer),
+            answer=_neutralise(answer),
+            grade=grade.value.value,
+            first_explanation=_neutralise(grade.explanation),
+            reason=_REASONS[reason],
+            claim=_neutralise(explanation),
+        )
+        prompt, sent = _fit(
+            budget.REPLY_TOKENS["regrade"],
+            lambda s: _with_sources(text, s, failures, _CITE_GRADE, _previous_grade(previous)),
             sources,
-            failures,
-            _CITE_GRADE,
-            _previous_grade(previous),
         )
         return self._run(
             "quiz",
@@ -687,6 +777,7 @@ class LangChainTutor:
             prompt,
             creative=False,
             parse=lambda out: Regrade(_grade_from(out), out.question_ambiguous),
+            sources=_trimmed(sources, sent),
         )
 
     def write_eval_case(

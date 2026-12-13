@@ -1,4 +1,6 @@
 import random
+import re
+from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 from uuid import uuid4
@@ -27,6 +29,7 @@ from ebb.domain import (
     Question,
     Source,
 )
+from ebb.llm import budget
 from ebb.llm.providers import REQUEST_TIMEOUT_SECONDS, Provider
 from ebb.llm.schemas import (
     ConceptDraft,
@@ -1454,3 +1457,220 @@ def test_missing_trailer_with_nothing_shown_is_retried():
 
     assert out.value == LESSON
     assert [r.outcome for r in recorder.calls] == ["invalid", "ok"]
+
+
+# The request budget: no prompt with sources may leave too little of Groq's 8,000 tokens a
+# minute for its reply (see ebb.llm.budget).
+
+
+def prose(chars: int) -> str:
+    """`chars` characters of sentences, as notes, a web page or a lesson reads."""
+    return ("A sentence of source text. " * (chars // 27 + 1))[:chars]
+
+
+# Four notes chunks at chunking's MAX and five web pages at web.MAX_PAGE_CHARS: the most a
+# lesson or an answer gathers.
+BIG_NOTES = [
+    Source(f"N{n}", "chunk", f"c{n}", "notes.pdf", prose(2000), None, n, (0,)) for n in (1, 2, 3, 4)
+]
+BIG_WEB = [
+    Source(f"W{n}", "web", f"https://x.test/{n}", "x.test · Page", prose(4000))
+    for n in (1, 2, 3, 4, 5)
+]
+BIG = BIG_NOTES + BIG_WEB
+LONG_LESSON = prose(2800 * 4)  # a lesson of about 2,800 tokens
+HISTORY = [(f"Earlier question {n}?", prose(1500)) for n in range(8)]
+
+
+def fits(prompt: str, reply: int) -> bool:
+    """Whether the prompt, by the budget's estimate, leaves `reply` tokens of the cap."""
+    return budget.estimate(prompt) + reply <= budget.REQUEST_TOKENS
+
+
+def listed(prompt: str) -> list[str]:
+    """The labels of the sources the prompt carries, in order."""
+    if "<<<SOURCES" not in prompt:
+        return []
+    return re.findall(r"^\[([NW]\d+)\] ", fenced(prompt, "SOURCES"), re.MULTILINE)
+
+
+class Capture(Structured):
+    """Records every prompt, structured or plain, then fails the call as invalid."""
+
+    def __init__(self) -> None:
+        super().__init__(None)
+        self.prompts: list[str] = []
+
+    def _fail(self, prompt: str) -> Any:
+        self.prompts.append(prompt)
+        raise OutputParserException("captured")
+
+    def with_structured_output(self, schema: type, *, include_raw: bool) -> RunnableLambda:
+        return RunnableLambda(self._fail)
+
+    def __or__(self, other: Any) -> Any:
+        return RunnableLambda(self._fail) | other
+
+
+def prompt_of(call: Any, sources: Sequence[Source]) -> str:
+    model = Capture()
+    with pytest.raises(AllProvidersExhausted):
+        call(LangChainTutor([Provider("p", model, model)], attempts=1), sources)
+    [prompt] = model.prompts
+    return prompt
+
+
+REPLY = budget.REPLY_TOKENS
+# Every call whose prompt carries sources, and the reply it leaves room for.
+SOURCED = {
+    "lesson": (lambda t, s: t.write_lesson(CONCEPT, "Networks", s), REPLY["lesson"]),
+    "lesson retry": (
+        lambda t, s: t.write_lesson(CONCEPT, "Net", s, failures=[FAILURE], previous=PREVIOUS),
+        budget.CITATIONS_REPLY_TOKENS,
+    ),
+    "learn_answer": (
+        lambda t, s: t.answer(CONCEPT, LONG_LESSON, HISTORY[:2], "Why?", s),
+        REPLY["learn_answer"],
+    ),
+    "answer retry": (
+        lambda t, s: t.answer(CONCEPT, "l", [], "Why?", s, failures=[FAILURE], previous=PREVIOUS),
+        budget.CITATIONS_REPLY_TOKENS,
+    ),
+    "write_questions": (
+        lambda t, s: t.generate_questions(CONCEPT, ["Old?"] * 40, s),
+        REPLY["write_questions"],
+    ),
+    "write_web_questions": (
+        lambda t, s: t.generate_questions(CONCEPT, [], s, web_count=2),
+        REPLY["write_web_questions"],
+    ),
+    "rewrite_questions": (
+        lambda t, s: t.generate_questions(CONCEPT, [], s, [FAILURE], rewrite=[QUESTION]),
+        REPLY["rewrite_questions"],
+    ),
+    "grade": (lambda t, s: t.grade(WHY, prose(4000), s), REPLY["grade"]),
+    "grade retry": (
+        lambda t, s: t.grade(WHY, prose(4000), s, [FAILURE], previous=GRADE),
+        REPLY["grade"],
+    ),
+    "regrade": (
+        lambda t, s: t.regrade(WHY, prose(4000), GRADE, DisputeReason.OTHER, prose(2000), s),
+        REPLY["regrade"],
+    ),
+    "reteach": (lambda t, s: t.teach(WHY, prose(4000), GRADE, s), REPLY["reteach"]),
+}
+
+
+@pytest.mark.parametrize(("call", "reply"), SOURCED.values(), ids=SOURCED.keys())
+def test_small_prompts_are_unchanged(monkeypatch, call, reply):
+    small = prompt_of(call, [NOTE, WEB])
+    monkeypatch.setattr(budget, "REQUEST_TOKENS", 10**9)
+    assert prompt_of(call, [NOTE, WEB]) == small
+    assert listed(small) == ["N1", "W1"]
+
+
+@pytest.mark.parametrize(("call", "reply"), SOURCED.values(), ids=SOURCED.keys())
+def test_every_prompt_with_the_most_sources_fits_the_request_budget(call, reply):
+    prompt = prompt_of(call, BIG)
+    assert fits(prompt, reply)
+    labels = listed(prompt)
+    assert labels, "some sources fit"
+    # Notes before web pages, best first: what is left is the start of each list.
+    notes = [label for label in labels if label.startswith("N")]
+    assert labels == notes + [f"W{n}" for n in range(1, len(labels) - len(notes) + 1)]
+    assert notes == [f"N{n}" for n in range(1, len(notes) + 1)]
+    assert "W5" not in labels
+
+
+def test_a_lesson_from_the_most_sources_keeps_the_notes_and_says_what_it_sent():
+    model = chunks(LESSON_REPLY)
+
+    out = learn_tutor(model)[0].write_lesson(CONCEPT, "Networks", BIG)
+
+    [prompt] = model.prompts
+    assert fits(prompt, REPLY["lesson"])
+    assert out.sources is not None
+    assert out.sources[:4] == tuple(BIG_NOTES)  # every note, whole
+    assert listed(prompt) == [s.label for s in out.sources]
+    for source in out.sources:
+        assert f"[{source.label}] {source.title}\n{source.text}\n\n" in prompt
+    cut = out.sources[-1]
+    assert cut.kind == "web" and len(cut.text) < 4000 and cut.text.endswith(".")
+    assert '"citations": [{"source": "N1", "quote": "exact words"}]' in prompt
+    for rule in ("Built from the ground up", "Do not answer the check-yourself questions"):
+        assert rule in prompt
+
+
+def test_a_call_that_sends_every_source_says_so():
+    out = learn_tutor(chunks(LESSON_REPLY))[0].write_lesson(CONCEPT, "Networks", [NOTE, WEB])
+    assert out.sources is None
+
+    precise = Structured(GradeResult(grade="correct", explanation="e"))
+    assert tutor_with(precise=precise).grade(WHY, "TTL", [NOTE, WEB]).sources is None
+
+
+def test_a_grade_says_which_sources_it_sent():
+    precise = Structured(GradeResult(grade="correct", explanation="e"))
+
+    out = tutor_with(precise=precise).grade(WHY, prose(4000), BIG_WEB)
+
+    [(_, prompt)] = precise.calls
+    assert out.sources is not None
+    assert listed(prompt) == [s.label for s in out.sources] and len(out.sources) < 5
+
+
+def test_an_answer_keeps_some_sources_and_drops_the_earliest_exchanges():
+    model = chunks(["Answer.\n" + LEARN_TRAILER])
+
+    out = learn_tutor(model)[0].answer(CONCEPT, LONG_LESSON, HISTORY, "What now?", BIG)
+
+    [prompt] = model.prompts
+    assert fits(prompt, REPLY["learn_answer"])
+    assert fenced(prompt, "LESSON") == LONG_LESSON
+    assert fenced(prompt, "QUESTION") == "What now?"
+    earlier = fenced(prompt, "EARLIER")
+    assert "Earlier question 7?" in earlier and "Earlier question 0?" not in earlier
+    assert earlier.endswith(f"Learner: Earlier question 7?\nEbb: {prose(1500)}")
+    assert out.sources is not None
+    assert sum(len(s.text) for s in out.sources) >= budget.ANSWER_SOURCE_CHARS
+    assert listed(prompt) == [s.label for s in out.sources]
+
+
+def test_a_lesson_too_long_for_the_budget_is_cut_once_the_history_is_gone():
+    model = chunks(["Answer.\n" + LEARN_TRAILER])
+    lesson = prose(30_000)
+
+    out = learn_tutor(model)[0].answer(CONCEPT, lesson, HISTORY[:2], "What now?", BIG_NOTES)
+
+    [prompt] = model.prompts
+    assert fits(prompt, REPLY["learn_answer"])
+    kept = fenced(prompt, "LESSON")
+    assert lesson.startswith(kept) and kept.endswith(".") and len(kept) > 10_000
+    assert fenced(prompt, "EARLIER") == "(none)"
+    assert out.sources == tuple(BIG_NOTES[:2])  # the sources an answer keeps
+
+
+def test_a_question_too_long_for_the_budget_is_sent_whole_without_sources():
+    model = chunks(["Answer.\n" + LEARN_TRAILER])
+    question = prose(25_000)
+
+    out = learn_tutor(model)[0].answer(CONCEPT, LONG_LESSON, HISTORY, question, BIG)
+
+    [prompt] = model.prompts
+    assert fenced(prompt, "QUESTION") == question
+    assert fenced(prompt, "LESSON") == "" and fenced(prompt, "EARLIER") == "(none)"
+    assert out.sources == ()
+    assert "<<<SOURCES" not in prompt and "There are no sources" in prompt
+    assert '"citations": []' in prompt  # no dropped source is offered for citing
+
+
+def test_a_citation_retry_with_no_source_left_keeps_the_previous_text():
+    precise = Structured(None)
+    huge = replace(PREVIOUS, markdown=prose(25_000))
+
+    out = tutor_with(precise=precise).write_lesson(
+        CONCEPT, "Net", BIG, failures=[FAILURE], previous=huge
+    )
+
+    assert out.value == huge and out.sources == ()
+    assert precise.calls == []
