@@ -11,6 +11,11 @@
   overflow-wrap: anywhere;
 }
 
+/* The bubble is the code chip's colour: the chip takes the page's instead (p. outranks Markdown's .code). */
+p.question code {
+  background: var(--bg);
+}
+
 .answer {
   display: flex;
   flex-direction: column;

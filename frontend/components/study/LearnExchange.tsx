@@ -19,7 +19,9 @@ export default function LearnExchange({ question, exchange, live = null, hasNote
   const text = exchange?.answer ?? live;
   return (
     <>
-      <p className={styles.question}>{question}</p>
+      <p className={styles.question}>
+        <Markdown text={question} inline />
+      </p>
       {text !== null && (
         <div className={styles.answer}>
           <span className={styles.head}>

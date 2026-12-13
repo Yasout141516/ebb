@@ -22,6 +22,12 @@ describe("LearnExchange", () => {
     expect(screen.getByText("Not in your notes")).toBeInTheDocument();
   });
 
+  it("shows code in the question as code, as a check-yourself question was shown", () => {
+    render(<LearnExchange question="Why not assign `255.255.255.255`?" exchange={null} hasNotes />);
+    expect(screen.getByText("255.255.255.255").tagName).toBe("CODE");
+    expect(screen.getByText(/Why not assign/)).not.toHaveTextContent("`");
+  });
+
   it("has no mark when the subject has no notes", () => {
     render(<LearnExchange question={exchange.question} exchange={exchange} hasNotes={false} />);
     expect(screen.queryByText("Not in your notes")).not.toBeInTheDocument();

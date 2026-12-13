@@ -8,6 +8,8 @@ const safeUrl = (url: string): string | null => (/^https?:\/\//i.test(url) ? url
 
 const remarkPlugins = [remarkGfm];
 
+const INLINE = ["code", "strong", "em", "del", "a"];
+
 const components: Components = {
   // A link without a URL left is just its words.
   a: ({ href, children }) =>
@@ -28,12 +30,41 @@ const components: Components = {
   ),
 };
 
+// Inline there is no .markdown around the code, so it carries the chip's look itself.
+const inlineComponents: Components = {
+  ...components,
+  code: ({ children }) => <code className={styles.code}>{children}</code>,
+};
+
 /**
  * The tutor's markdown: headings, lists, tables, code. Raw HTML is never rendered: without
  * rehype-raw, react-markdown shows it as its text. Memoised: kept text doesn't change, so a
  * thread re-rendering as an answer streams in parses only the streaming card again.
  */
-export default memo(function Markdown({ text, compact = false }: { text: string; compact?: boolean }) {
+export default memo(function Markdown({
+  text,
+  compact = false,
+  inline = false,
+}: {
+  text: string;
+  compact?: boolean;
+  /** One line inside other text: code, bold, italics and links stay; anything else is just its words. */
+  inline?: boolean;
+}) {
+  if (inline) {
+    // No wrapper: the words sit straight in the caller's element.
+    return (
+      <ReactMarkdown
+        remarkPlugins={remarkPlugins}
+        urlTransform={safeUrl}
+        components={inlineComponents}
+        allowedElements={INLINE}
+        unwrapDisallowed
+      >
+        {text}
+      </ReactMarkdown>
+    );
+  }
   return (
     <div className={`${styles.markdown} ${compact ? styles.compact : ""}`}>
       <ReactMarkdown remarkPlugins={remarkPlugins} urlTransform={safeUrl} components={components}>

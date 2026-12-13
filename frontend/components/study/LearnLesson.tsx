@@ -85,7 +85,9 @@ export default function LearnLesson({
           <ol className={styles.checkList}>
             {lesson.checks.map((check) => (
               <li key={check} className={styles.check}>
-                <span className={styles.checkText}>{check}</span>
+                <span className={styles.checkText}>
+                  <Markdown text={check} inline />
+                </span>
                 {onAsk && !asked.includes(check) && (
                   <button
                     type="button"

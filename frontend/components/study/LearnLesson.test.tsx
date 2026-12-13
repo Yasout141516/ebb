@@ -69,6 +69,21 @@ describe("LearnLesson", () => {
     expect(screen.getByText("What ack follows a SYN numbered 1000?")).toBeInTheDocument();
   });
 
+  it("shows code in a question as code, without its backticks, and nothing but inline marks", async () => {
+    const check = "Why can't you assign `255.255.255.255` to a **host**?";
+    const onAsk = vi.fn();
+    render(<LearnLesson label={LESSON_LABEL} lesson={lesson({ checks: [check, "# Not a heading"] })} onAsk={onAsk} />);
+    const list = within(screen.getByRole("region", { name: "Check yourself" })).getAllByRole("listitem");
+    expect(within(list[0]).getByText("255.255.255.255").tagName).toBe("CODE");
+    expect(within(list[0]).getByText("host").tagName).toBe("STRONG");
+    expect(list[0]).not.toHaveTextContent("`");
+    expect(within(list[1]).queryByRole("heading")).not.toBeInTheDocument();
+    expect(list[1]).toHaveTextContent("Not a heading");
+    // The question sent on is the one the model wrote, marks and all.
+    await userEvent.click(within(list[0]).getByRole("button", { name: "Answer this for me" }));
+    expect(onAsk).toHaveBeenCalledWith(check);
+  });
+
   it("marks a lesson with no notes citation, when the subject has notes", () => {
     // Written from the web alone (the notes search found nothing), in a subject with notes.
     const webOnly = { notes: 0, notes_pages: [], web_pages: 2, label: null };
