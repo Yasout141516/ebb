@@ -179,12 +179,13 @@
   color: var(--ink-2);
 }
 
+/* Google's own sign-in button colours (white, or its dark version), not the page's theme. */
 .google {
   height: 52px;
   border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
+  border: 1px solid #747775;
+  background: #ffffff;
+  color: #1f1f1f;
   font: 500 16px var(--sans);
   display: flex;
   align-items: center;
@@ -199,11 +200,18 @@
   cursor: not-allowed;
 }
 
-.icon {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
+.google:hover:not(:disabled) {
+  background: #f2f2f2;
+}
+
+:global(:root[data-theme="dark"]) .google {
+  border-color: #8e918f;
+  background: #131314;
+  color: #e3e3e3;
+}
+
+:global(:root[data-theme="dark"]) .google:hover:not(:disabled) {
+  background: #1f1f20;
 }
 
 .remember {
