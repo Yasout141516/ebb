@@ -291,6 +291,5 @@ def notes_report(
 def source_lines(documents: Sequence[Document]) -> list[str]:
     """One line per stored file for `ebb status`."""
     return [
-        f"{d.filename} · {pages_prefix(d.page_count)}{format_size(d.size_bytes)}"
-        for d in documents
+        f"{d.filename} · {pages_prefix(d.page_count)}{format_size(d.size_bytes)}" for d in documents
     ]

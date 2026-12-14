@@ -1,5 +1,6 @@
 """The CLI end to end with typed input, using the fakes instead of Postgres and the LLM."""
 
+import re
 from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -489,7 +490,8 @@ def test_cli_resuming_a_paused_web_session_skips_the_lesson(fakes):
     assert question in result.output
     shown = result.output.split(question, 1)[1]
     # Straight to the quiz, with not a word about the lesson.
-    before_question = shown.split("┌", 1)[0]  # the question's panel
+    # The question's panel: rich draws rounded corners, or square ones on a legacy Windows console.
+    before_question = re.split("[╭┌]", shown, maxsplit=1)[0]
     assert before_question.split() == "Studying Networks. Type q at any question to stop.".split()
     assert "Short answer" in shown
     assert "No answers this session." in shown  # q at the question ended it
