@@ -25,7 +25,7 @@ from ebb.llm.tutor import TutorUnavailable
 from ebb.store import DocumentRefused
 from ebb.subjects import add_notes, ensure_name_free, ensure_room, room_copy
 from ebb.ui import pages_prefix
-from ebb.units import format_megabytes
+from ebb.units import format_size
 
 router = APIRouter()
 
@@ -170,4 +170,4 @@ def _save_source(
 
 
 def _detail(document: NewDocument) -> str:
-    return f"{pages_prefix(document.page_count)}{format_megabytes(document.size_bytes)}"
+    return f"{pages_prefix(document.page_count)}{format_size(document.size_bytes)}"

@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { megabytes } from "./format";
+import { fileSize, megabytes } from "./format";
 import { MAX_BYTES, kindLabel, uploadRefusal } from "./notes";
 
 describe("notes checks", () => {
   it("megabytes has one decimal", () => {
     expect(megabytes(27_682_406)).toBe("26.4 MB");
     expect(megabytes(0)).toBe("0.0 MB");
+  });
+
+  it("fileSize shows whole kilobytes under a tenth of a megabyte, as the API does", () => {
+    expect(fileSize(27_682_406)).toBe("26.4 MB");
+    expect(fileSize(104_858)).toBe("0.1 MB");
+    expect(fileSize(104_857)).toBe("102 KB");
+    expect(fileSize(8_159)).toBe("8 KB");
+    expect(fileSize(1)).toBe("1 KB");
+    expect(fileSize(0)).toBe("0 KB");
   });
 
   it("accepts PDF, TXT and MD in any case", () => {

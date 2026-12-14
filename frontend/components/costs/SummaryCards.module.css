@@ -30,6 +30,10 @@
   overflow-wrap: anywhere;
 }
 
+.part {
+  white-space: nowrap;
+}
+
 .note {
   margin: 0;
   font-size: 13px;

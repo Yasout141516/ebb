@@ -56,11 +56,11 @@ export default function CostsView() {
     <main className={styles.main}>
       <div className={styles.inner}>
         <div className={styles.titles}>
-          <p className={styles.eyebrow}>Every model call · dev only</p>
+          <p className={styles.eyebrow}>Every model call · admins only</p>
           <h1 className={styles.title}>Costs and gateway</h1>
           <p className={styles.intro}>
-            What each call cost on a paid plan, how fast it was, and which model handled it. This page is hidden before
-            sign-in ships.
+            What each call would cost on a paid plan, how fast it was, and which model handled it. Only accounts on the
+            admin list can open this page.
           </p>
         </div>
 

@@ -81,3 +81,10 @@ export function dayMonth(iso: string, tz?: string): string {
 export function megabytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/** A file's size for its row, as the API writes a detail line: megabytes with one decimal,
+ * or whole kilobytes under a tenth of a megabyte, which would otherwise read "0.0 MB". */
+export function fileSize(bytes: number): string {
+  if (bytes * 10 >= 1024 * 1024) return megabytes(bytes);
+  return `${Math.max(Math.round(bytes / 1024), bytes > 0 ? 1 : 0)} KB`;
+}

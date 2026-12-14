@@ -1,4 +1,4 @@
-import { megabytes } from "@/lib/format";
+import { fileSize } from "@/lib/format";
 import { kindLabel } from "@/lib/notes";
 import type { DraftFileReady, FileSaved } from "@/lib/types";
 import styles from "./UploadRow.module.css";
@@ -25,7 +25,7 @@ type Props = {
 };
 
 function meta(size: number | undefined, state: RowState): string {
-  const prefix = size === undefined ? "" : `${megabytes(size)} · `;
+  const prefix = size === undefined ? "" : `${fileSize(size)} · `;
   switch (state.status) {
     case "uploading":
       return `${prefix}Uploading ${state.progress}%`;

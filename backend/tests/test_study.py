@@ -202,7 +202,8 @@ def test_web_session_pauses_on_a_new_concept(s):
     assert s.tutor.generate_calls == []  # no questions are written before the lesson
     assert s.sessions.pending(USER, thread_id) == payload
     offer = s.sessions.offer(USER, s.subject_id, "tab-a")
-    assert offer is not None and (offer.concept, offer.number) == ("Concept 1", 1)
+    # Number 0: stopped on the lesson, before its questions (the resume card says so).
+    assert offer is not None and (offer.concept, offer.number) == ("Concept 1", 0)
 
 
 def test_quit_on_a_lesson_turn_ends_the_session(s):

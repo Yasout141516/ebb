@@ -17,7 +17,7 @@ from ebb.api.schemas import (
 from ebb.api.services import CurrentUser, owned_subject, services_of
 from ebb.subjects import subject_from_topic
 from ebb.ui import pages_prefix
-from ebb.units import format_megabytes
+from ebb.units import format_size
 
 router = APIRouter()
 
@@ -63,7 +63,7 @@ def list_sources(subject_id: UUID, user: CurrentUser, request: Request) -> list[
             page_count=d.page_count,
             size_bytes=d.size_bytes,
             chunk_count=d.chunk_count,
-            detail=f"{pages_prefix(d.page_count)}{format_megabytes(d.size_bytes)}",
+            detail=f"{pages_prefix(d.page_count)}{format_size(d.size_bytes)}",
         )
         for d in services.store.list_documents(user.id, subject_id)
     ]

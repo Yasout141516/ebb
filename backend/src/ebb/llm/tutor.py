@@ -26,7 +26,7 @@ from ebb.domain import (
     Regrade,
     Source,
 )
-from ebb.grading import cap_for_misconception
+from ebb.grading import cap_for_misconception, parse_choice
 from ebb.llm import budget, trailer
 from ebb.llm.gateway import EXHAUSTED_NOTICE as EXHAUSTED_NOTICE
 from ebb.llm.gateway import REFUSED_NOTICE as REFUSED_NOTICE
@@ -376,6 +376,15 @@ _REASONS = {
 }
 
 
+def answered_text(question: Question, answer: str) -> str:
+    """What the learner answered, in words: a multiple-choice answer arrives as the choice's
+    number ("1"), which means nothing to a tutor without the options in front of it."""
+    if question.type != "mcq":
+        return answer
+    index = parse_choice([o.text for o in question.options], answer)
+    return answer if index is None else question.options[index].text
+
+
 def correct_text(question: Question) -> str:
     if question.type == "mcq":
         return next(o.text for o in question.options if o.is_correct)
@@ -574,7 +583,7 @@ class LangChainTutor:
             "teach",
             prompt=_neutralise(question.prompt),
             reference=_neutralise(correct_text(question)),
-            answer=_neutralise(answer),
+            answer=_neutralise(answered_text(question, answer)),
             explanation=_neutralise(grade.explanation),
         )
         cite = _cite_item("lesson").capitalize() + ", for facts taken from a source."

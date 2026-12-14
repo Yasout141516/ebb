@@ -36,8 +36,9 @@ fully: the learner has asked for the answer.
 If the question is not about this concept, answer it briefly, in a sentence or two, then
 steer the learner back to the concept.
 
-Then write 2 or 3 short follow-up questions the learner might want to ask next, in the
-trailer's "suggestions". Leave "checks" empty.
+Then write 2 or 3 short follow-up questions the learner might want to ask next. Put them
+only in the trailer's "suggestions", never in the answer: the page shows them as buttons.
+Leave "checks" empty.
 
 End your reply with the trailer: a line "<<<EBB", one JSON object, then a line "EBB>>>",
 with nothing after it. For example:

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, del, postJson, uploadFile } from "@/lib/api";
 import type { SseEvent } from "@/lib/sse";
-import type { DraftFileEvent, Source, SourceFileEvent } from "@/lib/types";
+import type { DraftFileEvent, FileSaved, Source, SourceFileEvent } from "@/lib/types";
 import UploadPanel from "./UploadPanel";
 
 const push = vi.fn();
@@ -375,6 +375,20 @@ describe("UploadPanel, adding to a subject", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("NAT")).toBeInTheDocument();
     expect(chooseButton()).toBeEnabled();
+  });
+
+  it("tells the page each file it saves, so the sidebar's concept count can grow", async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    render(<UploadPanel mode="add" subject={subject} sources={[]} onSaved={onSaved} />);
+    await user.upload(input(), pdf("w2.pdf"));
+    const upload = await nextUpload(0);
+    upload.emit({ status: "finding" });
+    expect(onSaved).not.toHaveBeenCalled();
+    const saved: FileSaved = { status: "saved", detail: "4.2 MB", matched: ["DNS"], fresh: [{ name: "NAT", description: "" }] };
+    upload.emit(saved);
+    upload.end();
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(saved);
   });
 
   it("is full at 5 of 5 files", () => {

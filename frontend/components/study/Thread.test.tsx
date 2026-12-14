@@ -270,7 +270,7 @@ describe("Thread", () => {
       },
     });
     await sent.end();
-    expect(screen.getByText(/Re-check: raised to Correct — Subnetting back to ●●●○○ level 3\./)).toBeInTheDocument();
+    expect(screen.getByText(/Raised to Correct — Subnetting back to ●●●○○ level 3\./)).toBeInTheDocument();
     expect(screen.getAllByText("Multiple choice · Subnetting · Q1")).toHaveLength(1);
   });
 

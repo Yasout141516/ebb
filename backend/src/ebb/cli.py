@@ -366,7 +366,9 @@ def _resumed(
     if offer.busy:
         console.print(escape(BUSY))
         return None
-    stopped_on = {"concept": offer.concept, "number": offer.number}
+    # Number 0 is a web session paused on its lesson: the terminal skips the lesson and
+    # carries on at the concept's first question.
+    stopped_on = {"concept": offer.concept, "number": max(offer.number, 1)}
     ago = format_ago(sessions.now() - offer.last_active_at)
     answer = _confirm(resume_question(stopped_on, ago))
     if answer is None:

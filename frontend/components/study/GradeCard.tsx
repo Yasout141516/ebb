@@ -27,6 +27,12 @@ export function disputeLine(result: DisputeResult): string {
   }
 }
 
+/** A re-check's line under its "Re-check complete." heading, which already says "Re-check":
+ * "Re-check: the grade stands — …" reads "The grade stands — …". */
+function afterHeading(line: string): string {
+  return line.replace(/^Re-check: (.)/, (_, first: string) => first.toUpperCase());
+}
+
 function VerdictIcon({ value }: { value: GradeValue }) {
   if (value === "correct") {
     return (
@@ -100,7 +106,7 @@ export default function GradeCard({ card, onDispute }: Props) {
           <p role="status" className={styles.resolved}>
             {recheckDone && <strong className={styles.strong}>Re-check complete.</strong>}
             {recheckDone && " "}
-            {disputeLine(result)}
+            {recheckDone ? afterHeading(disputeLine(result)) : disputeLine(result)}
           </p>
         )}
         {result && "citations" in result && <CitationChips citations={result.citations} />}

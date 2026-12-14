@@ -42,8 +42,8 @@ the idea rather than repeat it. Put them only in the trailer's "checks", never i
 lesson. Do not answer the check-yourself questions anywhere, and do not hint at their
 answers: the learner tries them first.
 
-Also write 2 or 3 short follow-up questions the learner might want to ask next, in the
-trailer's "suggestions".
+Also write 2 or 3 short follow-up questions the learner might want to ask next. Put them
+only in the trailer's "suggestions", never in the lesson: the page shows them as buttons.
 
 End your reply with the trailer: a line "<<<EBB", one JSON object, then a line "EBB>>>",
 with nothing after it. For example:

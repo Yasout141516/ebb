@@ -966,7 +966,7 @@ def test_status_lists_sources(fakes, tmp_path):
 
     assert result.exit_code == 0, result.output
     assert "Sources" in result.output
-    assert "wk1.md · 0.0 MB" in result.output
+    assert "wk1.md · 1 KB" in result.output
 
 
 def test_status_without_sources_says_how_to_add_some(fakes):

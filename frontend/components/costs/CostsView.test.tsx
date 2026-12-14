@@ -26,7 +26,18 @@ function serve(page: CostSummaryPage = summaryPage) {
 
 beforeEach(() => vi.clearAllMocks());
 
+/** A "p50 / p95" value, whose two sides are separate pieces (see SummaryCards). */
+const whole = (text: string) => (_: string, el: Element | null) => el?.tagName === "P" && el.textContent === text;
+
 describe("CostsView", () => {
+  it("says the page is for admins, not that it is hidden until sign-in ships", async () => {
+    serve();
+    render(<CostsView />);
+    await screen.findByRole("heading", { name: "Costs and gateway" });
+    expect(screen.getByText("Every model call · admins only")).toBeInTheDocument();
+    expect(screen.queryByText(/dev only|before sign-in ships/)).not.toBeInTheDocument();
+  });
+
   it("renders every section from a fixture", async () => {
     serve();
     render(<CostsView />);
@@ -60,8 +71,8 @@ describe("CostsView", () => {
     expect(summary.getByText("Real spend: $0.00 on free tiers")).toBeInTheDocument();
     expect(summary.getByText("1,310 in · 530 out")).toBeInTheDocument();
     expect(summary.getByText("2 retried · 1 fell back")).toBeInTheDocument();
-    expect(summary.getByText("700 ms / 2.9 s")).toBeInTheDocument();
-    expect(summary.getByText("3.4 s / 14.8 s")).toBeInTheDocument();
+    expect(summary.getByText(whole("700 ms / 2.9 s"))).toBeInTheDocument();
+    expect(summary.getByText(whole("3.4 s / 14.8 s"))).toBeInTheDocument();
     expect(summary.getByText("8.3%")).toBeInTheDocument();
     expect(summary.getByText("16.7%")).toBeInTheDocument();
     expect(summary.getByText("Daily call limit used")).toBeInTheDocument();

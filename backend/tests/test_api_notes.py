@@ -12,7 +12,7 @@ from ebb import notes
 from ebb.api.app import create_app
 from ebb.api.drafts import DRAFT_TTL, Drafts
 from ebb.db.pool import DATABASE_DOWN
-from ebb.units import format_megabytes
+from ebb.units import format_size
 from tests.api_support import NOW, USER, client, make_services, token_for
 from tests.fakes import FakeTutor, new_document
 
@@ -150,7 +150,7 @@ def test_add_source_saves_and_reports():
         {"status": "finding"},
         {
             "status": "saved",
-            "detail": format_megabytes(len(data)),
+            "detail": format_size(len(data)),
             "matched": ["Cells"],
             "fresh": [{"name": "Genes", "description": "About Genes."}],
         },

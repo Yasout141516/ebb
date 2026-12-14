@@ -2,11 +2,20 @@ import { duration, money, shareText, tokens } from "@/lib/costFormat";
 import type { CostSummary } from "@/lib/types";
 import styles from "./SummaryCards.module.css";
 
-function Card({ label, value, note }: { label: string; value: string; note?: string }) {
+/** A card. A pair of times ("p50 / p95") may break only at its slash, never inside "37.4 s". */
+function Card({ label, value, note }: { label: string; value: string | [string, string]; note?: string }) {
   return (
     <div className={styles.card}>
       <h3 className={styles.label}>{label}</h3>
-      <p className={styles.value}>{value}</p>
+      <p className={styles.value}>
+        {typeof value === "string" ? (
+          value
+        ) : (
+          <>
+            <span className={styles.part}>{value[0]}</span> / <span className={styles.part}>{value[1]}</span>
+          </>
+        )}
+      </p>
       {note && <p className={styles.note}>{note}</p>}
     </div>
   );
@@ -51,12 +60,12 @@ export default function SummaryCards({
       <Card label="Model calls" value={tokens(s.calls)} note={`${s.retried} retried · ${s.fell_back} fell back`} />
       <Card
         label="First token, p50 / p95"
-        value={`${duration(s.ttft_p50_ms)} / ${duration(s.ttft_p95_ms)}`}
+        value={[duration(s.ttft_p50_ms), duration(s.ttft_p95_ms)]}
         note="Streaming calls only"
       />
       <Card
         label="Total time, p50 / p95"
-        value={`${duration(s.total_p50_ms)} / ${duration(s.total_p95_ms)}`}
+        value={[duration(s.total_p50_ms), duration(s.total_p95_ms)]}
         note="Until the last token"
       />
       <Card

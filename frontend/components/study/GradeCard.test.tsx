@@ -64,6 +64,23 @@ describe("GradeCard", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("shows one chip for two quotes from the same place, and both quotes when it opens", async () => {
+    const place = { ref: "c9", label: "net.md · § Subnetting", page: null, heading: "Subnetting" };
+    const citations = [
+      cite({ ...place, quote: "Apply a bitwise AND." }),
+      cite({ ...place, quote: "A /24 has 8 host bits." }),
+      cite({ ref: "c1" }),
+    ];
+    render(<GradeCard card={card({ grade: grade({ citations }) })} onDispute={() => {}} />);
+    const chips = screen.getAllByRole("button", { name: /^\[.+\]$/ });
+    expect(chips.map((c) => c.textContent)).toEqual(["[Notes § Subnetting]", "[Notes p.12]"]);
+    await userEvent.click(chips[0]);
+    const popover = screen.getByRole("dialog", { name: "Source snippet" });
+    expect(within(popover).getByText("net.md · § Subnetting")).toBeInTheDocument();
+    expect(popover).toHaveTextContent("“Apply a bitwise AND.”");
+    expect(popover).toHaveTextContent("“A /24 has 8 host bits.”");
+  });
+
   it("labels general knowledge instead of sources", () => {
     render(<GradeCard card={card({ grade: grade({ general_knowledge: true }) })} onDispute={() => {}} />);
     expect(screen.getByText("General knowledge · not from your notes")).toBeInTheDocument();
@@ -99,9 +116,10 @@ describe("GradeCard", () => {
         onDispute={() => {}}
       />,
     );
-    const status = screen.getByText(/Re-check: raised to Correct/).closest("p")!;
+    const status = screen.getByText(/Raised to Correct/).closest("p")!;
+    // Said once: "Re-check complete." heads the line, which does not repeat "Re-check:".
     expect(status).toHaveTextContent(
-      "Re-check complete. Re-check: raised to Correct — Subnetting back to ●●●○○ level 3.",
+      /^Re-check complete\. Raised to Correct — Subnetting back to ●●●○○ level 3\.$/,
     );
     expect(screen.getByRole("article", { name: "Grade: Correct" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "[Notes p.12]" })).toHaveLength(1);
@@ -120,20 +138,20 @@ describe("GradeCard", () => {
         onDispute={() => {}}
       />,
     );
-    expect(screen.getByText(/Re-check: the question was ambiguous — that answer no longer counts\./)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Re-check complete\. The question was ambiguous — that answer no longer counts\.$/);
     rerender(
       <GradeCard
         card={card({ dispute: { ...base, outcome: "upheld", new_grade: null, explanation: "TTL is set by the zone." } })}
         onDispute={() => {}}
       />,
     );
-    expect(screen.getByText(/Re-check: the grade stands — TTL is set by the zone\./)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Re-check complete\. The grade stands — TTL is set by the zone\.$/);
     rerender(
       <GradeCard
         card={card({ dispute: { ...base, outcome: "changed", new_grade: "partial", explanation: "" } })}
         onDispute={() => {}}
       />,
     );
-    expect(screen.getByText(/Re-check: lowered to Partial — DNS now ●○○○○ level 1\./)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Re-check complete\. Lowered to Partial — DNS now ●○○○○ level 1\.$/);
   });
 });

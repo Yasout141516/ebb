@@ -13,7 +13,7 @@ from rich.table import Table
 from ebb.domain import Concept, Document
 from ebb.grading import GRADE_RANK, parse_choice
 from ebb.mastery import MAX_STAGE, is_due, tide
-from ebb.units import format_megabytes
+from ebb.units import format_size
 
 GRADE_STYLE = {"correct": "green", "partial": "yellow", "incorrect": "red"}
 GRADE_MARK = {"correct": "● Correct", "partial": "◐ Partial", "incorrect": "○ Incorrect"}
@@ -291,6 +291,6 @@ def notes_report(
 def source_lines(documents: Sequence[Document]) -> list[str]:
     """One line per stored file for `ebb status`."""
     return [
-        f"{d.filename} · {pages_prefix(d.page_count)}{format_megabytes(d.size_bytes)}"
+        f"{d.filename} · {pages_prefix(d.page_count)}{format_size(d.size_bytes)}"
         for d in documents
     ]

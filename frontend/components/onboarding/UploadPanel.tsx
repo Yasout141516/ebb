@@ -10,6 +10,7 @@ import type {
   CommittedDraft,
   CreatedDraft,
   DraftFileEvent,
+  FileSaved,
   Source,
   SourceFileEvent,
   SubjectSummary,
@@ -24,7 +25,8 @@ type Props =
   // A new subject: files gather in a draft, saved together by Start studying.
   | { mode: "draft"; subjects: SubjectSummary[] }
   // Notes for an existing subject: one file at a time, each saved when its concepts are found.
-  | { mode: "add"; subject: SubjectSummary; sources: Source[] };
+  // onSaved hears of each file saved, whose new concepts the subject now has.
+  | { mode: "add"; subject: SubjectSummary; sources: Source[]; onSaved?: (saved: FileSaved) => void };
 
 type Row = { key: number; file: File; state: RowState };
 
@@ -121,7 +123,10 @@ export default function UploadPanel(props: Props) {
           started();
           const file = data as DraftFileEvent | SourceFileEvent;
           if (file.status === "ready") update({ status: "ready", ready: file });
-          else if (file.status === "saved") update({ status: "saved", saved: file });
+          else if (file.status === "saved") {
+            update({ status: "saved", saved: file });
+            if (props.mode === "add") props.onSaved?.(file);
+          }
           else if (file.status === "refused") {
             update({ status: "refused", message: file.message, retry: file.retry });
           } else update({ status: file.status });

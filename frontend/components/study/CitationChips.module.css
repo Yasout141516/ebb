@@ -82,6 +82,11 @@
   color: var(--ink);
 }
 
+/* Two quotes from one place, one under the other. */
+.quote + .quote {
+  margin-top: 10px;
+}
+
 .mark {
   background: var(--accent-soft);
   color: var(--ink);

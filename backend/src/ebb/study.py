@@ -86,8 +86,7 @@ def _stopped_on(saved: StateSnapshot) -> tuple[str, int] | None:
     carry on with."""
     if saved.interrupts:
         payload = saved.interrupts[0].value
-        if payload.get("kind") == "learn":
-            return payload["concept"], 1  # its first question comes after the lesson
+        # A lesson's number is 0: stopped on it, before its first question.
         return payload["concept"], payload["number"]
     if _cut_off(saved) and saved.values.get("concept"):
         # Stopped mid-step, e.g. while grading: the answer is in the state but its step

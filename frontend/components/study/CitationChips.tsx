@@ -20,11 +20,22 @@ function chipLabel(c: Citation): string {
   return c.heading ? `Notes § ${c.heading}` : "Notes";
 }
 
-/** The "Sources" row of chips; a chip opens its label and quoted sentence. */
+/** The citations grouped by the place they quote, in order: two quotes from one page or
+ * section make one chip, which opens on both, not two chips with the same text. */
+function places(citations: Citation[]): Citation[][] {
+  const groups = new Map<string, Citation[]>();
+  for (const c of citations) {
+    const key = `${c.kind}\u0000${c.label}`;
+    groups.set(key, [...(groups.get(key) ?? []), c]);
+  }
+  return [...groups.values()];
+}
+
+/** The "Sources" row of chips; a chip opens its label and quoted sentences. */
 export default function CitationChips({ citations }: { citations: Citation[] }) {
   const [open, setOpen] = useState<number | null>(null);
   const chips = useRef<(HTMLButtonElement | null)[]>([]);
-  const shown = shownCitations(citations);
+  const shown = places(shownCitations(citations));
   if (shown.length === 0) return null;
 
   function close() {
@@ -34,10 +45,11 @@ export default function CitationChips({ citations }: { citations: Citation[] }) 
   }
 
   const current = open === null ? null : shown[open];
+  const head = current?.[0];
   return (
     <div className={styles.row}>
       <span className={styles.label}>Sources</span>
-      {shown.map((c, i) => (
+      {shown.map(([c], i) => (
         <button
           key={i}
           ref={(el) => {
@@ -53,7 +65,7 @@ export default function CitationChips({ citations }: { citations: Citation[] }) 
           [{chipLabel(c)}]
         </button>
       ))}
-      {current && (
+      {current && head && (
         <div
           role="dialog"
           aria-label="Source snippet"
@@ -63,7 +75,7 @@ export default function CitationChips({ citations }: { citations: Citation[] }) 
           className={styles.popover}
         >
           <div className={styles.popHead}>
-            <span className={styles.popLabel}>{current.label}</span>
+            <span className={styles.popLabel}>{head.label}</span>
             <button
               type="button"
               onClick={close}
@@ -76,9 +88,11 @@ export default function CitationChips({ citations }: { citations: Citation[] }) 
               </svg>
             </button>
           </div>
-          <blockquote className={styles.quote}>
-            “<mark className={styles.mark}>{current.quote}</mark>”
-          </blockquote>
+          {current.map((c, i) => (
+            <blockquote key={i} className={styles.quote}>
+              “<mark className={styles.mark}>{c.quote}</mark>”
+            </blockquote>
+          ))}
         </div>
       )}
     </div>
