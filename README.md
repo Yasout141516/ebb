@@ -9,6 +9,14 @@ well-timed review raises the tide again. It is a portfolio project in agent
 engineering with LangGraph, where code makes every decision (scheduling, mastery,
 routing) and the LLM only generates questions, grades and teaches.
 
+## Watch the tutorial
+
+A 4-minute narrated tour of every feature, shot on the real app with the real tutor
+([download the video](https://github.com/Yasout141516/ebb/releases/download/tutorial-video/ebb-tutorial.mp4),
+[subtitles](https://github.com/Yasout141516/ebb/releases/download/tutorial-video/ebb-tutorial.srt)).
+
+[![Ebb tutorial video](docs/tutorial-video.jpg)](https://github.com/Yasout141516/ebb/releases/tag/tutorial-video)
+
 ## Status
 
 Sign in with Google (Supabase, milestone 6 part 1) is built, so each person sees only their own
